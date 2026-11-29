@@ -1,4 +1,5 @@
 # Builds the installers for Windows, macOS and Linux and attaches them to a GitHub Release.
+# The latest*.yml and .blockmap files are what installed apps read to find and download updates, so they must be attached too.
 # Use it: push a version tag (git tag v2.5.0 && git push --tags). Each installer is built on its own operating system,
 # because `npm run setup` downloads the yt-dlp program for the system it runs on.
 name: release
@@ -29,6 +30,9 @@ jobs:
             release/*.exe
             release/*.dmg
             release/*.AppImage
+            release/*.zip
+            release/*.blockmap
+            release/latest*.yml
       - uses: softprops/action-gh-release@v2
         if: startsWith(github.ref, 'refs/tags/')
         with:
@@ -36,3 +40,6 @@ jobs:
             release/*.exe
             release/*.dmg
             release/*.AppImage
+            release/*.zip
+            release/*.blockmap
+            release/latest*.yml
