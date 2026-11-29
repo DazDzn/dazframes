@@ -1,0 +1,16 @@
+#!/bin/sh
+# TEST DOUBLE for yt-dlp: a broadcast that is STILL LIVE. The URL decides what it is:
+#   .../videos/...  -> the VOD of the running stream (a playlist that keeps growing, nothing at the end yet)
+#   .../channel     -> the live channel itself (only the last few seconds exist)
+#   youtube.com     -> a stream whose playlist only lists the newest 50 s but whose older segments (/sq/N/) can still be fetched
+for last; do :; done
+AGO=3600
+case "$last" in
+  *youtube.com*) P="http://127.0.0.1:47911/ytlive/index.m3u8"; AGO=510 ;;   # a YouTube-style live stream: sliding playlist, segments numbered /sq/N/
+  *videos*) P="http://127.0.0.1:47911/vod/index.m3u8" ;;
+  *) P="http://127.0.0.1:47911/chan/index.m3u8" ;;
+esac
+cat <<JSON
+{"title":"Still live","uploader":"tester","is_live":true,"thumbnail":"","timestamp":$(( $(date +%s) - AGO )),"formats":[
+ {"url":"$P","vcodec":"avc1","height":180,"fps":10,"tbr":500,"protocol":"m3u8_native"}]}
+JSON

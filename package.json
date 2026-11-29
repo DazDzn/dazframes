@@ -1,0 +1,68 @@
+{
+  "name": "dazframes",
+  "productName": "DazFrames",
+  "version": "2.6.4",
+  "description": "Find the best streamer frames for thumbnails",
+  "main": "main.js",
+  "scripts": {
+    "setup": "node scripts/setup.js",
+    "start": "electron .",
+    "server": "node server/index.js",
+    "test": "node tests/logic.test.mjs && node tests/server.test.mjs && node tests/main.test.cjs && node tests/live.test.cjs",
+    "dist": "electron-builder",
+    "dist:win": "electron-builder --win",
+    "dist:mac": "electron-builder --mac",
+    "dist:linux": "electron-builder --linux"
+  },
+  "dependencies": {
+    "@mediapipe/tasks-vision": "^0.10.14",
+    "ffmpeg-static": "^5.2.0",
+    "adm-zip": "^0.5.16"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.0.0"
+  },
+  "build": {
+    "appId": "com.dazframes.app",
+    "files": [
+      "main.js",
+      "preload.js",
+      "src/**",
+      "models/**",
+      "bin/**",
+      "build/icon.png",
+      "node_modules/**",
+      "!server/**"
+    ],
+    "asarUnpack": [
+      "node_modules/ffmpeg-static/**",
+      "bin/**"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.png"
+    },
+    "mac": {
+      "target": "dmg",
+      "icon": "build/icon.png",
+      "category": "public.app-category.video"
+    },
+    "linux": {
+      "target": "AppImage",
+      "icon": "build/icon.png",
+      "category": "AudioVideo"
+    },
+    "productName": "DazFrames",
+    "directories": {
+      "output": "release"
+    },
+    "artifactName": "DazFrames-Setup-${version}-${os}-${arch}.${ext}",
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    }
+  }
+}

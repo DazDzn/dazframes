@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DazFrames</title>
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="styles.css"></head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="mark" viewBox="0 0 1024 1024"><rect width="1024" height="1024" rx="232" fill="#e50914"/><path fill="#fff" fill-rule="evenodd" d="M309 265h181c150 0 246 100 246 237 0 138-96 237-246 237H309zm115 98v276h56c80 0 137-49 137-137 0-89-57-139-137-139z"/></symbol>
+  <symbol id="i-scan" viewBox="0 0 24 24"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="m13.2 7.5-3.4 5h4.4l-3.4 4"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8.2" r="3.2"/><path d="M3.5 19c.6-3 2.8-4.6 5.5-4.6s4.9 1.6 5.5 4.6M16 5.4a3 3 0 0 1 0 5.6M18.2 14.6c1.5.6 2.4 2 2.8 4.4"/></symbol>
+  <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4M5 4h12l-3 4 3 4H5"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h8M18 7h2M4 17h2M12 17h8"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15V6.5A2.5 2.5 0 0 1 7.5 4H15"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19.5h14"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-out" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-8 8M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/></symbol>
+  <symbol id="i-logout" viewBox="0 0 24 24"><path d="M10 5H6.5A2.5 2.5 0 0 0 4 7.5v9A2.5 2.5 0 0 0 6.5 19H10M15 8l4 4-4 4M19 12H9"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></symbol>
+  <symbol id="i-card" viewBox="0 0 24 24"><rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M3 10h18M7 15h3"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V5a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v2M6.5 7l.8 11.2a2 2 0 0 0 2 1.8h5.4a2 2 0 0 0 2-1.8L17.5 7M10 11v5M14 11v5"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="m20 16-4.5-4.5L7 20"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 5.7A9.5 9.5 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a16 16 0 0 1-2.6 3.4M6.6 6.9A16 16 0 0 0 2.5 12S6 18.5 12 18.5c1.5 0 2.8-.4 4-.9M9.9 9.9a3 3 0 0 0 4.2 4.2"/></symbol>
+</defs></svg>
+
+<div class="veil" aria-hidden="true"></div><div class="glow" id="glow" aria-hidden="true"></div>
+<div class="titlebar"></div>
+
+<!-- ============ SIGN IN ============ -->
+<div id="auth" class="auth hidden">
+  <aside class="auth-art" aria-hidden="true">
+    <div class="rows" id="rows"></div>
+    <div class="auth-copy">
+      <a class="logo big"><svg class="mark"><use href="#mark"/></svg><span class="wm">Daz</span><span class="prod">Frames</span></a>
+      <div>
+        <h2>Thumbnails that<br>get clicked.</h2>
+        <ul>
+          <li><svg class="ic"><use href="#i-check"/></svg>Twitch, Kick and YouTube streams and VODs</li>
+          <li><svg class="ic"><use href="#i-check"/></svg>Every clear face: smiling, screaming, shocked, sad</li>
+          <li><svg class="ic"><use href="#i-check"/></svg>Lossless full-quality frames, never smoothed or upscaled</li>
+        </ul>
+      </div>
+    </div>
+  </aside>
+  <div class="auth-side">
+    <div class="auth-glow" aria-hidden="true"><i></i><i></i><i></i></div>
+    <form id="auth-form" class="auth-card" novalidate>
+      <a class="logo mob"><svg class="mark"><use href="#mark"/></svg><span class="wm">Daz</span><span class="prod">Frames</span></a>
+      <h1 id="auth-title">Sign in</h1>
+      <p class="muted" id="auth-sub">Find the best thumbnail frames in any stream or video.</p>
+      <div class="social" id="social">
+        <button type="button" class="soc" data-p="google"><i class="sb g"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg></i>Continue with Google</button>
+        <button type="button" class="soc" data-p="discord"><i class="sb d"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z"/></svg></i>Continue with Discord</button>
+      </div>
+      <p id="soc-wait" class="soc-wait hidden"><span class="spin"></span><span>Finish signing in in your browser…</span><button type="button" class="link" id="soc-cancel">Cancel</button></p>
+      <div class="or"><span>or use email</span></div>
+      <label class="fld hidden" id="name-row"><span>Name</span><input id="name" placeholder="What should we call you?" autocomplete="nickname" maxlength="40"></label>
+      <label class="fld"><span>Email</span><input id="email" type="email" placeholder="you@email.com" required autocomplete="email"></label>
+      <label class="fld"><span>Password</span><span class="pw"><input id="password" type="password" placeholder="At least 8 characters" required autocomplete="current-password"><button type="button" class="eye" id="pw-eye" aria-label="Show password" aria-pressed="false"><svg class="ic eye-on"><use href="#i-eye"/></svg><svg class="ic eye-off"><use href="#i-eye-off"/></svg></button></span></label>
+      <button id="auth-submit" class="btn lg">Sign in</button>
+      <button id="auth-switch" type="button" class="link">New here? Create an account</button>
+      <p class="fine hidden" id="auth-free"></p>
+    </form>
+  </div>
+</div>
+
+<!-- ============ APP ============ -->
+<div id="shell" class="shell hidden">
+  <aside class="side">
+    <a class="logo" id="home-logo" href="#" title="Go to Scan"><svg class="mark"><use href="#mark"/></svg><span class="wm">Daz</span><span class="prod">Frames</span></a>
+    <nav class="nav" id="nav" aria-label="Main">
+      <span class="nav-h">Workspace</span>
+      <button data-view="scan" class="on"><svg class="ic"><use href="#i-scan"/></svg>Scan</button>
+      <button data-view="history"><svg class="ic"><use href="#i-clock"/></svg>History</button>
+      <span class="nav-h">Account</span>
+      <button data-view="credits"><svg class="ic"><use href="#i-bolt"/></svg>Billing and plan</button>
+      <button data-view="account"><svg class="ic"><use href="#i-sliders"/></svg>Settings</button>
+      <button data-view="admin" class="hidden"><svg class="ic"><use href="#i-users"/></svg>Accounts</button>
+      <button data-view="flags" class="hidden"><svg class="ic"><use href="#i-flag"/></svg>Flags</button>
+    </nav>
+    <div class="side-credits">
+      <div class="ring" id="side-ring" style="--p:0"><img class="coin-ic" src="img/coin-sm.webp" alt=""></div>
+      <div><div id="credits-pill" class="cpill">0 credits</div><small id="side-scans">0 scans left</small></div>
+    </div>
+    <button class="me" id="me" type="button" title="Open settings"><span class="av" id="me-av">?</span><span class="me-t"><b id="me-name"></b><small id="me-mail"></small></span></button>
+  </aside>
+
+  <main>
+    <!-- ---------- scan ---------- -->
+    <section id="v-scan" class="view">
+      <div class="hero" id="hero">
+        <div class="hero-wall" aria-hidden="true"><div class="rows" id="rows2"></div></div>
+        <div class="hero-in">
+          <span class="eyebrow hide-c">Frame finder</span>
+          <h1 class="hide-c">Find the frame<br>that gets the click.</h1>
+          <p class="lead hide-c">Paste a Twitch, Kick or YouTube link. DazFrames reads the video at its best quality, finds everyone in it, and keeps every sharp, clear face with a real expression: smiling, hyped, screaming, shocked or sad. Eyes just can’t be closed.</p>
+          <div class="bar">
+            <svg class="ic"><use href="#i-link"/></svg>
+            <input id="url" placeholder="Paste a stream or video link" spellcheck="false" autocomplete="off">
+            <button id="go" class="btn">Scan · 10 credits</button>
+            <button id="stop" class="btn w hidden">Cancel</button>
+          </div>
+          <div class="range" id="range">
+            <span class="range-l">Scan range</span>
+            <label class="rf"><span>From</span><input id="t-from" placeholder="0:00" spellcheck="false" autocomplete="off"></label>
+            <i class="range-dash"></i>
+            <label class="rf"><span>To</span><input id="t-to" placeholder="End" spellcheck="false" autocomplete="off"></label>
+          </div>
+          <div class="opts" id="opts">
+            <div class="seg" id="seg-area" role="group" aria-label="What to scan"><span class="seg-l">Scan</span><button type="button" data-v="webcam">Webcam</button><button type="button" data-v="full">Full frame</button></div>
+          </div>
+          <p id="opt-hint" class="opt-hint muted"></p>
+          <p id="range-info" class="range-info muted"></p>
+          <div class="chips hide-c"><span data-p="twitch">Twitch</span><span data-p="kick">Kick</span><span data-p="youtube">YouTube</span><span class="plain">Streams and VODs</span></div>
+        </div>
+      </div>
+
+      <div class="bento hide-c">
+        <div class="card stats">
+          <div><b id="m-credits">0</b><span>credits left</span></div>
+          <div><b id="m-scans">0</b><span>scans available</span></div>
+          <div><b>10</b><span>credits per scan</span></div>
+        </div>
+        <div class="card rankc">
+          <header><h3>How frames are ranked</h3><span class="muted">Every frame is scored 0&ndash;100</span></header>
+          <ul class="rank">
+            <li><span>Expression</span><i style="--w:34%"></i><em>34</em></li>
+            <li><span>Eyes open &amp; lighting</span><i style="--w:15%"></i><em>15</em></li>
+            <li><span>Face angle</span><i style="--w:16%"></i><em>16</em></li>
+            <li><span>Face size</span><i style="--w:13%"></i><em>13</em></li>
+            <li><span>Sharpness</span><i style="--w:14%"></i><em>14</em></li>
+            <li><span>Eye contact</span><i style="--w:8%"></i><em>8</em></li>
+          </ul>
+          <p class="skipnote">Always skipped: closed eyes · head turned away · blurry or tiny faces · near-identical frames</p>
+        </div>
+      </div>
+
+      <div id="status" class="status card hidden">
+        <img id="st-thumb" alt="">
+        <div class="st-body">
+          <b id="st-title"></b><span id="st-sub" class="muted"></span>
+          <ol class="steps" id="steps"><li>Connect</li><li>Scan video</li><li>People</li><li>Zoom in</li><li>Check quality</li></ol>
+          <div class="prog"><i id="st-bar"></i></div>
+          <div class="st-foot"><span id="st-phase" class="muted"></span><span id="st-pct"></span></div>
+          <button id="st-fix" class="btn sm hidden" type="button">Sign in to YouTube</button>
+        </div>
+      </div>
+
+      <div id="people" class="people card hidden">
+        <header><div><b>Who do you want frames of?</b><span id="people-sub" class="muted"></span></div></header>
+        <div id="people-grid" class="pgrid"></div>
+        <footer>
+          <div class="fix"><button id="people-all" class="link" type="button">Select all</button><button id="people-none" class="link" type="button">Select none</button><button id="people-merge" class="link" type="button">Same person shown twice? Merge</button><button id="people-split" class="link" type="button">Different people merged? Split</button></div>
+          <button id="people-go" class="btn" type="button">Get frames</button>
+        </footer>
+      </div>
+
+      <div id="tl" class="tl card hidden"></div>
+      <div id="person-tabs" class="ptabs hidden"></div>
+      <div id="results-head" class="rh hidden"><div><h2 id="rh-title">Best frames</h2><p id="rh-sub" class="muted"></p></div><div class="rh-r"><label id="weak-row" class="weak-row hidden"><input id="weak-chk" type="checkbox" checked><span>Show weak frames</span></label><label class="sizer" title="Drag left to zoom out and see more frames at once, right to zoom in"><svg class="ic"><use href="#i-image"/></svg><input class="size-in" type="range" min="160" max="230" step="10" value="190" aria-label="Frame size"></label><span id="rh-hd" class="hdchip hidden"></span><button id="save-all" class="btn w sm saveall"><svg class="ic"><use href="#i-down"/></svg><span class="lbl">Download all</span></button></div></div>
+      <div id="gridwrap" class="gridwrap"><div id="grid" class="grid"></div></div>
+    </section>
+
+    <!-- ---------- history ---------- -->
+    <section id="v-history" class="view hidden">
+      <div class="ph"><h2 class="page">History</h2><p class="muted">Your 5 most recent scans, with all their frames. Saved on this computer only.</p></div>
+      <div id="hist-list" class="hlist"></div>
+      <div id="hist-open" class="hidden">
+        <div class="rh rh-h"><div><button id="h-back" class="link" type="button">&larr; Back to history</button><h2 id="h-title"></h2><p id="h-sub" class="muted"></p></div><div class="rh-r"><label class="sizer" title="Frame size"><svg class="ic"><use href="#i-image"/></svg><input class="size-in" type="range" min="160" max="230" step="10" value="190" aria-label="Frame size"></label><button id="h-save-all" class="btn w sm saveall"><svg class="ic"><use href="#i-down"/></svg><span class="lbl">Download all</span></button></div></div>
+        <div id="hwrap" class="gridwrap"><div id="hgrid" class="grid"></div></div>
+      </div>
+    </section>
+
+    <!-- ---------- billing and plan ---------- -->
+    <section id="v-credits" class="view hidden">
+      <div class="ph"><h2 class="page">Billing and plan</h2></div>
+      <div class="two">
+        <div class="billcol">
+          <div class="card bal">
+            <span class="muted">Current plan</span>
+            <div class="big sm" id="plan-name">Pay as you go</div>
+            <div class="big balrow"><img class="coin-ic lg" src="img/coin-sm.webp" alt=""><span id="bal">0</span> <small>credits</small></div>
+            <p class="muted">Each scan uses 10 credits, so you have <b id="bal-scans">0</b> scans.</p>
+            <div class="row2"><button id="manage-plan" class="btn w sm" type="button"><svg class="ic"><use href="#i-out"/></svg>Manage plan</button><button id="manage-pay" class="btn ghost sm" type="button"><svg class="ic"><use href="#i-card"/></svg>Payment methods</button></div>
+            <p class="fine" id="plan-note"></p>
+          </div>
+          <div class="card usage">
+            <span class="muted">Your credits at a glance</span>
+            <div class="ustats">
+              <div><b id="u-scans">0</b><span>scans run</span></div>
+              <div><b id="u-used">0</b><span>credits used</span></div>
+              <div><b id="u-added">0</b><span>credits added</span></div>
+            </div>
+            <p class="fine" id="u-last"></p>
+            <ul class="uhow">
+              <li><svg class="ic"><use href="#i-bolt"/></svg>10 credits = 1 scan, whatever the stream length.</li>
+              <li><svg class="ic"><use href="#i-clock"/></svg>Credits never expire, so nothing is lost if you pause.</li>
+              <li><svg class="ic"><use href="#i-scan"/></svg>A scan that fails is refunded automatically.</li>
+            </ul>
+          </div>
+        </div>
+        <div class="card pack" id="member-card">
+          <span class="muted">Membership</span>
+          <div class="seg" id="bill-interval" role="group" aria-label="Billing"><button type="button" data-i="month" class="on">Monthly</button><button type="button" data-i="year">Yearly <small>save up to 17%</small></button></div>
+          <div id="plans" class="plans"></div>
+          <div id="member" class="hidden"></div>
+          <p class="fine" id="member-note"></p>
+        </div>
+      </div>
+      <!-- credit maker: pick any amount, pay once, keep the credits for good -->
+      <div class="card maker" id="maker">
+        <div class="mk-stage" id="mk-stage" aria-hidden="true"></div>
+        <div class="mk-body">
+          <span class="muted">Credit maker</span>
+          <h3 class="mk-h">Make your own pack</h3>
+          <p class="muted">Choose exactly how many credits you want. Pay once, no subscription, and they never run out with time.</p>
+          <div class="mk-amount">
+            <button id="mk-minus" class="mk-step" type="button" aria-label="Fewer credits">&minus;</button>
+            <label class="mk-num"><input id="mk-input" type="number" inputmode="numeric" min="50" max="5000" step="10" value="500" aria-label="Credits"><span>credits</span></label>
+            <button id="mk-plus" class="mk-step" type="button" aria-label="More credits">+</button>
+          </div>
+          <input id="mk-range" class="mk-range" type="range" min="50" max="5000" step="10" value="500" aria-label="Credits slider">
+          <div class="mk-chips" id="mk-chips"></div>
+          <div class="mk-sum">
+            <div><b id="mk-scans">50</b><span>scans</span></div>
+            <div><b id="mk-rate">12&cent;</b><span>per credit</span></div>
+            <div><b id="mk-save">0%</b><span>off the base price</span></div>
+          </div>
+          <div class="mk-buy"><div class="mk-price" id="mk-price">$0</div><button id="mk-go" class="btn" type="button"><span id="mk-go-t">Get credits</span><svg class="ic"><use href="#i-out"/></svg></button></div>
+          <p class="fine" id="mk-note">Credits are added a few seconds after payment.</p>
+        </div>
+      </div>
+      <h3 class="sec">History</h3><ul id="history" class="list card"></ul>
+    </section>
+
+    <!-- ---------- admin ---------- -->
+    <section id="v-admin" class="view hidden">
+      <div class="ph row"><div><h2 class="page">Accounts</h2></div><input id="user-q" placeholder="Search by email or name"></div>
+      <div class="card tbl"><table><thead><tr><th>Account</th><th>Credits</th><th>Scans</th><th>Paid</th><th>Joined</th></tr></thead><tbody id="users"></tbody></table></div>
+      <aside id="panel" class="panel"></aside>
+    </section>
+
+    <section id="v-flags" class="view hidden">
+      <div class="ph"><div><h2 class="page">Flags</h2><p class="muted">Things that look like account or credit abuse. A flag is a hint, not a verdict — open the account and decide.</p></div></div>
+      <div class="card tbl"><table><thead><tr><th>When</th><th>Type</th><th>Account</th><th>Detail</th></tr></thead><tbody id="flags"></tbody></table></div>
+      <p id="flags-empty" class="muted hidden">No flags yet. This fills in as accounts behave oddly — repeated welcome-credit claims, a banned identity trying again, several accounts sharing one device, scans that never check back in, or an app build the server doesn\'t recognize.</p>
+    </section>
+
+    <!-- ---------- settings ---------- -->
+    <section id="v-account" class="view hidden">
+      <div class="ph"><h2 class="page">Settings</h2></div>
+      <div class="set">
+        <div class="card">
+          <h3>Profile</h3>
+          <label class="fld"><span>Name</span><input id="set-name" maxlength="40" autocomplete="off"></label>
+          <label class="fld"><span>Email</span><input id="set-email" readonly></label>
+          <div class="chips2" id="set-prov"></div>
+          <div class="row2"><button id="save-name" class="btn sm" type="button">Save name</button><button id="logout" class="btn ghost sm" type="button"><svg class="ic"><use href="#i-logout"/></svg>Sign out</button></div>
+        </div>
+        <div class="card" id="perf-card">
+          <h3>Performance</h3>
+          <p class="muted">By default the face model runs on your graphics card, which is the faster way. <b>Light mode</b> uses none of it (no VRAM), so a game keeps everything; the scan then runs on the processor and finds the same frames, a little slower. Either way the window stops drawing animations while a game is in front.</p>
+          <label class="fld"><span>Graphics use</span><select id="perf-light"><option value="0">Use the GPU (faster, default)</option><option value="1">Light: no GPU</option></select></label>
+        </div>
+        <div class="card" id="yt-card">
+          <h3>YouTube access</h3>
+          <p class="muted">YouTube sometimes asks visitors to prove they are not a bot, which blocks the link. <b>Automatic</b> tries everything and remembers what worked. Twitch and Kick never need this.</p>
+          <div class="row2"><button id="yt-signin" class="btn sm" type="button">Sign in to YouTube</button><button id="yt-signout" class="btn ghost sm hidden" type="button">Sign out</button></div>
+          <p class="muted yt-tip">Opens a normal Google sign-in inside DazFrames, once. Nothing else to install, and no browser needs to be closed. A spare Google account is the safest choice.</p>
+          <label class="fld"><span>Sign in with</span>
+            <select id="yt-source">
+              <option value="session">DazFrames sign-in (recommended)</option>
+              <option value="auto">Automatic</option>
+              <option value="firefox">Firefox (most reliable browser)</option>
+              <option value="chrome">Chrome</option>
+              <option value="edge">Edge</option>
+              <option value="brave">Brave</option>
+              <option value="file">A cookies.txt file</option>
+              <option value="none">No login</option>
+            </select></label>
+          <div id="yt-file-row" class="yt-file hidden"><span id="yt-file" class="muted">No file chosen</span><button id="yt-pick" class="btn w sm" type="button">Choose cookies.txt</button></div>
+          <p class="muted yt-tip">Use the browser where you are signed in to YouTube and close it first. If that still fails, export a <b>cookies.txt</b> with an extension such as “Get cookies.txt LOCALLY” while on youtube.com.</p>
+          <div class="row2"><button id="yt-test" class="btn sm" type="button">Test YouTube</button><button id="yt-update" class="btn ghost sm" type="button">Update video reader</button></div>
+          <p id="yt-msg" class="yt-msg muted"></p>
+        </div>
+        <div class="card danger">
+          <h3>Delete account</h3>
+          <p class="muted">Permanently removes your account, your credits and your scan history. This cannot be undone, and deleting does not give you a new set of welcome credits if you sign up again.</p>
+          <div class="row2"><button id="del-open" class="btn bad sm" type="button"><svg class="ic"><use href="#i-trash"/></svg>Delete my account</button></div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div id="lb" class="lb hidden"><div class="lb-frame"><img id="lb-img" alt=""></div><div class="lb-bar"><span id="lb-info" class="muted"></span><button id="lb-copy" class="btn w"><svg class="ic"><use href="#i-copy"/></svg>Copy</button><button id="lb-save" class="btn dl"><svg class="ic"><use href="#i-down"/></svg><span class="lbl">Download</span></button><button id="lb-close" class="btn ghost">Close</button></div></div>
+
+<div id="camdlg" class="camdlg hidden" role="dialog" aria-label="Pick the facecam">
+  <div class="cam-card">
+    <div class="cam-head"><b>Where is the facecam?</b><span class="muted">The app could not find it on its own. Drag a box around the streamer's webcam. Use “Next frame” if it is not on screen in this one.</span></div>
+    <div class="cam-wrap"><div id="cam-stage" class="cam-stage"><img id="cam-img" alt="" draggable="false"><div id="cam-box" class="cam-box hidden"></div></div></div>
+    <div class="cam-bar"><span id="cam-n" class="muted"></span><button id="cam-next" class="btn ghost sm" type="button">Next frame</button><button id="cam-full" class="btn ghost sm" type="button">Scan full frame instead</button><button id="cam-cancel" class="btn ghost sm" type="button">Cancel</button><button id="cam-use" class="btn sm" type="button">Use this area</button></div>
+  </div>
+</div>
+
+<div id="deldlg" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="del-h">
+  <div class="modal-card">
+    <h3 id="del-h">Delete your account?</h3>
+    <p class="muted">This permanently removes your account, credits and scan history. Any unused credits are lost.</p>
+    <label class="fld hidden" id="del-pw-row"><span>Your password</span><span class="pw"><input id="del-pw" type="password" autocomplete="current-password"><button type="button" class="eye" id="del-eye" aria-label="Show password" aria-pressed="false"><svg class="ic eye-on"><use href="#i-eye"/></svg><svg class="ic eye-off"><use href="#i-eye-off"/></svg></button></span></label>
+    <label class="fld"><span>Type DELETE to confirm</span><input id="del-confirm" placeholder="DELETE" autocomplete="off" spellcheck="false"></label>
+    <div class="row2 end"><button id="del-cancel" class="btn ghost sm" type="button">Keep my account</button><button id="del-go" class="btn bad sm" type="button" disabled>Delete forever</button></div>
+  </div>
+</div>
+<div id="toast" role="status"></div>
+<script type="module" src="app.js"></script>
+</body></html>

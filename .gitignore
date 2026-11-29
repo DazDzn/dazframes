@@ -1,0 +1,10 @@
+node_modules/
+release/
+bin/
+models/
+src/fonts/
+server/.env
+server/data.json
+server/data.json.tmp
+*.log
+.DS_Store

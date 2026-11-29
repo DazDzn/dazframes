@@ -1,0 +1,9 @@
+#!/bin/sh
+# TEST DOUBLE for yt-dlp: answers -J with a local "stream" that has a low and a high quality version
+cat <<JSON
+{"title":"Test stream","uploader":"tester","duration":20,"is_live":false,"thumbnail":"","formats":[
+ {"url":"/tmp/vt/lo.mp4","vcodec":"avc1","height":360,"fps":30,"tbr":500},
+ {"url":"/tmp/vt/hi.mp4","vcodec":"avc1","height":1080,"fps":30,"tbr":6000},
+ {"url":"/tmp/vt/hi.mp4","vcodec":"av01","height":1080,"fps":30,"tbr":9000},
+ {"url":"/tmp/vt/none.mp4","vcodec":"none","height":0}]}
+JSON
