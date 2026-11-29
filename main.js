@@ -24,6 +24,9 @@ if (PERF.light) app.disableHardwareAcceleration();
 let win, keepAwake = -1;
 const jobs = new Map();
 
+// Anything that goes wrong while opening the window is written here, so a window that will not show can be explained:
+// Windows: %AppData%\DazFrames\error.log
+function logErr(msg) { try { fs.appendFileSync(path.join(app.getPath('userData'), 'error.log'), `${new Date().toISOString()} ${msg}\n`); } catch { } }
 function createWindow() {
   win = new BrowserWindow({
     width: 1360, height: 880, minWidth: 1040, minHeight: 660, title: 'DazFrames', titleBarStyle: 'hidden', titleBarOverlay: { color: '#050204', symbolColor: '#FFFFFF', height: 40 }, icon: path.join(__dirname, 'build', 'icon.png'), show: false, backgroundColor: '#050204',
@@ -34,6 +37,12 @@ function createWindow() {
   win.webContents.on('will-navigate', e => e.preventDefault());
   win.loadURL('fg://app/src/index.html');
   win.once('ready-to-show', () => win.show());
+  // The app must never keep running with no window on screen: if the page is slow, fails or crashes, show the window anyway.
+  const showAnyway = () => { try { if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); if (!win.isVisible()) win.show(); } } catch { } };
+  setTimeout(showAnyway, 6000);
+  win.webContents.on('did-fail-load', (_e, code, desc, url, isMain) => { if (isMain) { logErr(`page failed to load: ${code} ${desc} ${url}`); showAnyway(); } });
+  win.webContents.on('render-process-gone', (_e, d) => { logErr('page crashed: ' + (d && d.reason)); showAnyway(); });
+  win.on?.('unresponsive', () => logErr('window not responding'));
 }
 
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -58,7 +67,7 @@ app.whenReady().then(() => {
     } catch { return new Response('not found', { status: 404 }); }
   });
   createWindow();
-  startUpdater();
+  try { startUpdater(); } catch (e) { logErr('updater: ' + (e && e.message)); }
 });
 // ---------- automatic updates (installed app only) ----------
 // The installed app checks GitHub Releases shortly after it opens and every few hours. A new version downloads in the background;
