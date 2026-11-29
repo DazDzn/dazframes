@@ -22,10 +22,6 @@ jobs:
       - run: npm install
       - run: npm run setup
       - run: npx electron-builder --publish never
-        env:
-          # optional code signing, see README "Publishing the app" (leave unset to build unsigned installers)
-          CSC_LINK: ${{ secrets.CSC_LINK }}
-          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
       - uses: actions/upload-artifact@v4
         with:
           name: installer-${{ matrix.os }}
