@@ -6,7 +6,7 @@ import { DEFAULT_API } from './config.js';
 const fg = window.fg;
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const COST = 10;
-const S = { api: DEFAULT_API, token: localStorage.getItem('daz.token'), user: null, scan: null, device: null, free: 50, probe: null };
+const S = { api: localStorage.getItem('daz.api') || DEFAULT_API, token: localStorage.getItem('daz.token'), user: null, scan: null, device: null, free: 50, probe: null };
 
 // The scrolling thumbnail wall behind the scan page is decoration only (it pauses while the window is not in front).
 // Scan results are always real frames pulled from the video, never these images.
@@ -104,14 +104,15 @@ async function loadProviders() {
 function setUser(u) {
   S.user = u;
   fg.setAuth({ token: S.token, api: S.api }).catch(() => { });    // keep the scan engine's own authorization in sync with who is signed in
-  const cr = u.credits.toLocaleString(), scans = Math.floor(u.credits / COST);
+  const inf = !!u.unlimited, cr = inf ? '∞' : u.credits.toLocaleString(), scans = inf ? '∞' : Math.floor(u.credits / COST);
   $('#credits-pill').textContent = cr + ' credits'; $('#side-scans').textContent = scans + ' scans left';
-  $('#side-ring').style.setProperty('--p', Math.min(100, u.credits / 5));
+  $('#side-ring').style.setProperty('--p', inf ? 100 : Math.min(100, u.credits / 5));
   $('#me-name').textContent = u.name || u.email || 'Account'; $('#me-mail').textContent = u.email || (u.providers || []).join(' · '); $('#me-av').textContent = initial(u.name || u.email);
   $('#bal').textContent = cr; $('#bal-scans').textContent = scans;
   $('#m-credits').textContent = cr; $('#m-scans').textContent = scans;
   $('[data-view=admin]').classList.toggle('hidden', u.role !== 'admin');
   $('[data-view=flags]').classList.toggle('hidden', u.role !== 'admin');
+  $('#hist-clear').classList.toggle('hidden', u.role !== 'admin');
   if (S.view === 'account') fillAccount();
 }
 const refreshMe = async () => { try { setUser((await api('/me')).user); } catch (e) { if (e.status === 401 || e.banned) logout(true); } };
@@ -125,8 +126,6 @@ function logout(expired) {
   if (expired) toast('Please sign in again');
 }
 $('#logout').onclick = () => logout();
-// eye button: show or hide what is typed in a password box
-[['#pw-eye', '#password'], ['#del-eye', '#del-pw']].forEach(([b, i]) => { const btn = $(b), inp = $(i); if (!btn || !inp) return; btn.onclick = () => { const show = inp.type === 'password'; inp.type = show ? 'text' : 'password'; btn.setAttribute('aria-pressed', show); btn.setAttribute('aria-label', show ? 'Hide password' : 'Show password'); inp.focus(); }; });
 
 // ====================================================================================================================
 // Navigation
@@ -148,10 +147,6 @@ $$('#nav button').forEach(b => b.onclick = () => go(b.dataset.view));
 $('#me').onclick = () => go('account');
 $('#home-logo').onclick = e => { e.preventDefault(); e.stopPropagation(); go('scan'); $('main').scrollTo({ top: 0, behavior: 'smooth' }); };
 addEventListener('focus', () => { if (S.token && S.user) { refreshMe(); if (S.view === 'credits') loadBilling(); } });
-// keep the credit counter live: when credits are added on the server (support, a payment, a refund) the sidebar updates
-// within a few seconds by itself, with no need to relaunch the app
-setInterval(() => { if (S.token && S.user && !document.hidden) refreshMe(); }, 4000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden && S.token && S.user) refreshMe(); });
 
 // ====================================================================================================================
 // Billing and plan
@@ -163,8 +158,8 @@ function renderPlans() {
   const p = S.plan; if (!p) return;
   const m = p.membership, y = billInterval === 'year';
   document.querySelectorAll('#bill-interval button').forEach(b => b.classList.toggle('on', b.dataset.i === billInterval));
-  $('#bill-interval').classList.toggle('hidden', !!m);
-  $('#plans').classList.toggle('hidden', !!m);
+  $('#bill-interval').classList.toggle('hidden', !!m || p.plan === 'unlimited');
+  $('#plans').classList.toggle('hidden', !!m || p.plan === 'unlimited');
   $('#plans').innerHTML = (p.plans || []).map(pl => `<div class="plan"><b>${pl.credits} credits</b><p class="muted">every month · ${pl.scans} scans</p><div class="pr">${usd(y ? pl.year : pl.month)}<small> / ${y ? 'year' : 'month'}</small></div><p class="fine">${y ? `${usd(pl.yearPerMonth)} a month, paid once a year` : 'Billed every month'}</p><button class="btn" data-plan="${pl.id}" ${p.canSubscribe ? '' : 'disabled'}>Join<svg class="ic"><use href="#i-out"/></svg></button></div>`).join('');
   $('#plans').querySelectorAll('[data-plan]').forEach(b => b.onclick = async () => {
     b.disabled = true;
@@ -172,7 +167,7 @@ function renderPlans() {
     catch (e) { toast(e.message, true); } finally { b.disabled = false; }
   });
   const box = $('#member'); box.classList.toggle('hidden', !m);
-  if (!m) { $('#member-note').textContent = p.canSubscribe ? 'Credits are added every month, also on the yearly plan, and never expire. Going away? You can freeze your membership.' : 'Memberships are not switched on for this server yet.'; return; }
+  if (!m) { $('#member-note').textContent = p.canSubscribe ? 'Credits are added every month. On the monthly plan they last until the end of the month, on the yearly plan until the end of the year. Credits you buy in a pack, without a membership, never expire. Going away? You can freeze your membership.' : 'Memberships are not switched on for this server yet.'; return; }
   const frozen = m.status === 'frozen';
   const lines = [];
   if (frozen) lines.push(`Frozen. Nothing is charged and no credits are added. It restarts on <b>${day(m.frozenUntil)}</b>, or sooner if you unfreeze.`);
@@ -182,20 +177,21 @@ function renderPlans() {
     lines.push(m.interval === 'year' ? `Renews on <b>${day(m.periodEnd)}</b> for ${usd(m.price)}.` : `Renews on <b>${day(m.periodEnd)}</b> for ${usd(m.price)} a month.`);
     if (m.nextGrantAt) lines.push(`Next ${m.creditsPerMonth} credits on <b>${day(m.nextGrantAt)}</b>.`);
   }
+  if (p.expiring) lines.push(`<b>${p.expiring.credits}</b> membership credits run out on <b>${day(p.expiring.at)}</b>. Use them before then.`);
   const days = [[7, '1 week'], [14, '2 weeks'], [30, '1 month'], [60, '2 months'], [90, '3 months']].filter(d => d[0] <= (p.freezeMaxDays || 90));
   box.innerHTML = `<span class="badge ${frozen ? 'ice' : ''}">${frozen ? 'Frozen' : m.status === 'past_due' ? 'Payment problem' : 'Active'}</span><p class="muted">${lines.join('<br>')}</p>` + (frozen
     ? '<div class="row2"><button id="unfreeze" class="btn sm" type="button">Unfreeze now</button></div>'
     : m.status === 'active' && !m.cancelAtPeriodEnd ? `<div class="row2"><select id="freeze-days" aria-label="Freeze for">${days.map(d => `<option value="${d[0]}" ${d[0] === 30 ? 'selected' : ''}>${d[1]}</option>`).join('')}</select><button id="freeze" class="btn ghost sm" type="button">Freeze membership</button></div><p class="fine">${m.interval === 'year' ? 'Your renewal date moves back by the time you are away.' : 'You are not charged for the months you are away. Billing restarts when you come back.'}</p>` : '');
   const fz = $('#freeze'), uf = $('#unfreeze');
   if (fz) fz.onclick = async () => {
-    const d = +$('#freeze-days').value; if (!confirm(`Freeze your membership for up to ${d} days? You can unfreeze any time. Credits you already have stay usable.`)) return;
+    const d = +$('#freeze-days').value; if (!confirm(`Freeze your membership for up to ${d} days? You can unfreeze any time. Credits you already have stay usable while you are away.`)) return;
     fz.disabled = true; try { await api('/me/membership/freeze', { method: 'POST', body: { days: d } }); toast('Membership frozen. Enjoy your time away.'); } catch (e) { toast(e.message, true); } loadBilling();
   };
   if (uf) uf.onclick = async () => {
     if (S.plan.membership.interval === 'month' && !confirm('Unfreeze now? Your card is charged today and your new month starts.')) return;
     uf.disabled = true; try { await api('/me/membership/unfreeze', { method: 'POST' }); toast('Welcome back. Your membership is active again.'); refreshMe(); } catch (e) { toast(e.message, true); } loadBilling();
   };
-  $('#member-note').textContent = 'Credits never expire. To cancel or change your card, use Manage plan.';
+  $('#member-note').textContent = 'Membership credits last until the end of the month (yearly plan: the end of the year). Credits you buy in a pack never expire. To cancel or change your card, use Manage plan.';
 }
 document.querySelectorAll('#bill-interval button').forEach(b => b.onclick = () => { billInterval = b.dataset.i; renderPlans(); });
 // ---- credit maker: pick any amount, pay once, the credits never expire. The server works out the real price; this is the same maths for the live preview. ----
@@ -244,14 +240,16 @@ async function loadBilling() {
     S.plan = p;
     $('#plan-name').textContent = p.label;
     $('#plan-note').textContent = !p.canManage ? 'Plan and payment-method changes are not switched on for this server yet.' : !p.hasBilling ? 'Your billing profile is created with your first purchase.' : 'Opens the secure billing page: cancel your plan, update or remove your card, download receipts.';
+    const pr = $('#promo'); pr.classList.toggle('hidden', !p.promo);
+    if (p.promo) { $('#promo-t').textContent = `${p.promo.percent}% off with code`; $('#promo-c').textContent = p.promo.code; $('#promo-u').textContent = `until ${day(p.promo.until)}. Type it in the “Add promotion code” box at checkout.`; }
     renderPlans(); renderMaker();
     { // "credits at a glance" (from the recent history the server returns)
       const it = h.items, scans = it.filter(i => i.label === 'Scan').length, refunds = it.filter(i => i.label === 'Scan refunded').length;
-      const used = -it.filter(i => i.credits < 0).reduce((a, i) => a + i.credits, 0) - it.filter(i => i.label === 'Scan refunded').reduce((a, i) => a + i.credits, 0);
+      const used = -it.filter(i => i.credits < 0 && i.label !== 'Credits expired').reduce((a, i) => a + i.credits, 0) - it.filter(i => i.label === 'Scan refunded').reduce((a, i) => a + i.credits, 0);
       const added = it.filter(i => i.credits > 0 && i.label !== 'Scan refunded').reduce((a, i) => a + i.credits, 0);
       const top = it.find(i => i.credits > 0 && i.label !== 'Scan refunded' && !/^Welcome/.test(i.label));
       $('#u-scans').textContent = Math.max(0, scans - refunds); $('#u-used').textContent = Math.max(0, used); $('#u-added').textContent = added;
-      $('#u-last').textContent = top ? `Last top-up: ${top.credits} credits on ${when(top.at)}.` : 'Based on your recent activity. Your first top-up shows up here.';
+      $('#u-last').textContent = (top ? `Last top-up: ${top.credits} credits on ${when(top.at)}.` : 'Based on your recent activity. Your first top-up shows up here.') + (p.expiring ? ` ${p.expiring.credits} membership credits run out on ${day(p.expiring.at)}.` : '');
     }
     $('#history').innerHTML = h.items.length ? h.items.map(i => `<li><span>${esc(i.label)}<br><small>${when(i.at)}</small></span><b class="${i.credits > 0 ? 'pos' : 'neg'}">${i.credits > 0 ? '+' : ''}${i.credits || ''}</b></li>`).join('') : '<li class="empty">Nothing yet. Your scans and purchases show up here.</li>';
   } catch (e) { toast(e.message, true); }
@@ -270,16 +268,37 @@ $('#manage-pay').onclick = e => openBilling(e.currentTarget);
 function fillAccount() {
   const u = S.user; if (!u) return;
   if (document.activeElement !== $('#set-name')) $('#set-name').value = u.name || '';
-  $('#set-email').value = u.email || '(this account has no email)';
-  const label = { google: 'Google', discord: 'Discord' };
+  $('#set-email').value = u.email || '(this account has no email)'; $('#api-url').value = S.api;
+  const label = { google: 'Google', discord: 'Discord', twitter: 'X' };
+  $('#sec-email').textContent = u.email || 'a social account (no email)';
   $('#set-prov').innerHTML = [u.hasPassword ? 'Email and password' : '', ...(u.providers || []).map(p => label[p] || p)].filter(Boolean).map(t => `<span>${esc(t)}</span>`).join('');
 }
+// the settings menu: one panel at a time
+function setTab(t) {
+  $$('.acct-nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+  $$('.spane').forEach(p => p.classList.toggle('hidden', p.dataset.pane !== t));
+  if (t === 'plan') fillPlanTab();
+}
+$$('.acct-nav button').forEach(b => b.onclick = () => setTab(b.dataset.tab));
+async function fillPlanTab() {
+  const u = S.user; if (!u) return;
+  $('#sp-credits').textContent = u.unlimited ? 'Unlimited' : (u.credits || 0).toLocaleString();
+  $('#sp-credits-note').textContent = u.unlimited ? 'No limit on scans.' : `${Math.floor((u.credits || 0) / 10)} scans left. Credits you buy in a pack, without a membership, never expire.`;
+  try {
+    const p = await api('/me/plan');
+    $('#sp-plan').textContent = p.label || 'Free';
+    $('#sp-plan-note').textContent = p.membership ? (p.membership.status === 'frozen' ? 'Your membership is frozen.' : `${p.membership.creditsPerMonth} credits every month.`) : 'No membership. You can top up with a credit pack any time.';
+    if (p.expiring) $('#sp-credits-note').textContent += ` ${p.expiring.credits} membership credits run out on ${day(p.expiring.at)}.`;
+  } catch { $('#sp-plan').textContent = '—'; $('#sp-plan-note').textContent = ''; }
+}
+$('#sp-open-billing').onclick = () => go('credits');
 $('#save-name').onclick = async () => {
   const name = $('#set-name').value.trim();
   if (name.length < 2) return toast('Name needs at least 2 characters', true);
   try { const j = await api('/me/name', { method: 'POST', body: { name } }); setUser(j.user); toast('Name updated'); } catch (e) { toast(e.message, true); }
 };
 $('#set-name').addEventListener('keydown', e => e.key === 'Enter' && $('#save-name').click());
+$('#save-api').onclick = () => { let v = $('#api-url').value.trim().replace(/\/+$/, ''); if (!/^https?:\/\//.test(v)) return toast('The address must start with http:// or https://', true); S.api = v; localStorage.setItem('daz.api', v); fg.setAuth({ token: S.token, api: S.api }).catch(() => { }); toast('Server address saved'); loadProviders(); };
 
 const delChk = () => { $('#del-go').disabled = $('#del-confirm').value.trim() !== 'DELETE' || (S.user?.hasPassword && !$('#del-pw').value); };
 $('#del-open').onclick = () => { $('#del-pw').value = ''; $('#del-confirm').value = ''; $('#del-pw-row').classList.toggle('hidden', !S.user.hasPassword); delChk(); $('#deldlg').classList.remove('hidden'); setTimeout(() => ($('#del-pw-row').classList.contains('hidden') ? $('#del-confirm') : $('#del-pw')).focus(), 30); };
@@ -298,7 +317,7 @@ $('#del-go').onclick = async () => {
 let users = [];
 async function loadAdmin() { try { users = (await api('/admin/users')).users; drawUsers(); } catch (e) { toast(e.message, true); } }
 
-const FLAG_LABEL = { 'bonus-farming': 'Re-claiming welcome credits', 'multi-account': 'Shared device/network', 'ban-evasion': 'Banned identity retried', 'scan-abandoned': 'Scans never checked back in', 'rebrand-attempt': 'Wrong app identity', 'old-version': 'Outdated app', 'tamper': 'Unrecognized app build' };
+const FLAG_LABEL = { 'bonus-farming': 'Re-claiming welcome credits', 'multi-account': 'Shared device/network', 'code-bruteforce': 'Wrong unlock codes', 'ban-evasion': 'Banned identity retried', 'scan-abandoned': 'Scans never checked back in', 'rebrand-attempt': 'Wrong app identity', 'old-version': 'Outdated app', 'tamper': 'Unrecognized app build' };
 async function loadFlags() {
   try {
     const { flags } = await api('/admin/flags');
@@ -309,20 +328,30 @@ async function loadFlags() {
 }
 function drawUsers() {
   const q = $('#user-q').value.trim().toLowerCase();
-  $('#users').innerHTML = users.filter(u => !q || (u.email || '').toLowerCase().includes(q) || (u.name || '').toLowerCase().includes(q)).map(u => `<tr data-id="${u.id}"><td><b>${esc(u.name || '—')}</b>${u.banned ? '<span class="badge-ban">Banned</span>' : ''}<br><small>${esc(u.email || (u.providers || []).join(', '))}${u.role === 'admin' ? ' · admin' : ''}</small></td><td>${u.credits}</td><td>${u.scans}</td><td>${money(u.paid)}</td><td>${when(u.createdAt)}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">No accounts</td></tr>';
+  $('#users').innerHTML = users.filter(u => !q || (u.email || '').toLowerCase().includes(q) || (u.name || '').toLowerCase().includes(q)).map(u => `<tr data-id="${u.id}"><td><b>${esc(u.name || '—')}</b>${u.banned ? '<span class="badge-ban">Banned</span>' : ''}<br><small>${esc(u.email || (u.providers || []).join(', '))}${u.role === 'admin' ? ' · admin' : ''}</small></td><td>${u.unlimited ? '∞' : u.credits}</td><td>${u.scans}</td><td>${money(u.paid)}</td><td>${when(u.createdAt)}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">No accounts</td></tr>';
   $$('#users tr[data-id]').forEach(tr => tr.onclick = () => openUser(tr.dataset.id));
 }
 $('#user-q').oninput = drawUsers;
+$('#hist-clear').onclick = async () => {
+  if (!confirm('Clear ALL of your history? This permanently removes your scans, credit history and payment history. Your credits stay as they are.')) return;
+  try {
+    await api('/me/history/clear', { method: 'POST', body: {} });
+    try { const l = S.user?.id ? await fg.histList(S.user.id) : []; for (const h of l) await fg.histDelete({ uid: S.user.id, id: h.id }); } catch {}
+    toast('History cleared'); if (S.view === 'history') loadHistory(); loadBilling && loadBilling();
+  } catch (e) { toast(e.message, true); }
+};
+
 async function openUser(id) {
   try {
     const j = await api('/admin/users/' + id), u = j.user, p = $('#panel');
     p.innerHTML = `<button class="btn ghost sm" id="pn-x">Close</button><h3 style="margin-top:18px">${esc(u.name || u.email)}${u.banned ? '<span class="badge-ban">Banned</span>' : ''}</h3><p class="muted">${esc(u.email || (u.providers || []).join(', '))}<br>Joined ${when(u.createdAt)}</p>
-      <div class="big">${u.credits} <small>credits</small></div>
+      <div class="big">${u.unlimited ? '∞' : u.credits} <small>credits</small></div>
       <div class="row2"><input id="pn-n" type="number" placeholder="Credits (− removes)"><input id="pn-usd" type="number" step="0.01" placeholder="Paid $"></div><div class="row2"><input id="pn-note" placeholder="Note" style="flex:1"><button class="btn sm" id="pn-add">Apply</button></div>
       <h3 class="sec">Access</h3>
       ${u.role === 'admin' ? '<p class="muted">Admins can\'t be banned here.</p>' : u.banned
         ? '<div class="row2"><button class="btn sm" id="pn-unban">Unban this account</button><button class="btn bad ghost sm" id="pn-unban-net">Unban + lift network block</button></div><p class="fine">This account is signed out and blocked. "Unban" lets just this account sign in again; the device/network stays blocked until you lift it too.</p>'
         : '<div class="row2"><input id="pn-ban-why" placeholder="Reason (optional)" style="flex:1"><button class="btn bad sm" id="pn-ban">Ban</button></div><p class="fine">Signs them out now and blocks this email, their Google/Discord/X login, this computer and this network from ever signing in or making a new account again.</p>'}
+      <h3 class="sec">History</h3><div class="row2"><button class="btn bad ghost sm" id="pn-clear">Clear this account's history</button></div><p class="fine">Permanently removes their scans, credit history and payment history. Their credit balance does not change.</p>
       <h3 class="sec">Ledger</h3><ul class="list">${j.ledger.map(l => `<li><span>${esc(l.type)}${l.note ? ' · ' + esc(l.note) : ''}<br><small>${when(l.at)}</small></span><b class="${l.credits > 0 ? 'pos' : 'neg'}">${l.credits > 0 ? '+' : ''}${l.credits}</b></li>`).join('') || '<li class="empty">Empty</li>'}</ul>
       <h3 class="sec">Scans</h3><ul class="list">${j.scans.map(s => `<li><span>${esc(s.title || s.url)}<br><small>${when(s.at)} · ${esc(s.status)}</small></span><b class="neg">${s.frames || ''}</b></li>`).join('') || '<li class="empty">None</li>'}</ul>`;
     p.classList.add('on'); $('#pn-x').onclick = () => p.classList.remove('on');
@@ -330,6 +359,10 @@ async function openUser(id) {
       try { await api(`/admin/users/${id}/credits`, { method: 'POST', body: { credits: +$('#pn-n').value, paidUsd: +$('#pn-usd').value || 0, note: $('#pn-note').value } }); toast('Updated'); await loadAdmin(); openUser(id); } catch (e) { toast(e.message, true); }
     };
     const $$id = sel => $(sel, p);
+    $$id('#pn-clear').onclick = async () => {
+      if (!confirm('Clear ALL history for this account? This permanently removes their scans, credit history and payment history. Their credits stay the same.')) return;
+      try { const r = await api(`/admin/users/${id}/clear-history`, { method: 'POST', body: {} }); toast(`History cleared (${r.scans} scans, ${r.lines} lines)`); await loadAdmin(); openUser(id); } catch (e) { toast(e.message, true); }
+    };
     if ($$id('#pn-ban')) $$id('#pn-ban').onclick = async () => {
       if (!confirm('Ban this account? They will be signed out, and this email, social login, computer and network will be blocked from signing in or making a new account.')) return;
       try { await api(`/admin/users/${id}/ban`, { method: 'POST', body: { reason: $$id('#pn-ban-why').value } }); toast('Account banned'); await loadAdmin(); openUser(id); } catch (e) { toast(e.message, true); }
@@ -388,7 +421,7 @@ $('#st-fix').onclick = async () => {
   const b = $('#st-fix'); b.disabled = true;
   const r = await fg.ytSignIn(); b.disabled = false;
   if (r && r.ok) { toast('Signed in to YouTube. Press Scan again.'); b.classList.add('hidden'); if (typeof loadYt === 'function') loadYt(); }
-  else { go('account'); $('#yt-card').scrollIntoView({ behavior: 'smooth' }); if (r && r.error) toast(r.error, true); }
+  else { go('account'); setTab('app'); $('#yt-card').scrollIntoView({ behavior: 'smooth' }); if (r && r.error) toast(r.error, true); }
 };
 
 // Runs one sampling pass (the main process cuts frames out of the video in parallel) while this window scores them as they arrive.
@@ -687,6 +720,7 @@ function drawTimeline(picks) {
 // ---------- start a scan ----------
 $('#go').onclick = async () => {
   const url = $('#url').value.trim();
+  if (/^\d{4,12}$/.test(url)) return redeem(url);
   if (!/^https?:\/\/([\w-]+\.)?(twitch\.tv|kick\.com|youtube\.com|youtu\.be)\//i.test(url)) return toast('Paste a Twitch, Kick or YouTube link', true);
   const rg = readRange(); if (rg.error) return toast(rg.error, true);
   const pr = S.probe && S.probe.url === url ? S.probe : null;
@@ -694,7 +728,7 @@ $('#go').onclick = async () => {
     if (rg.from != null && rg.from >= pr.duration) return toast(`That video is only ${fmtT(pr.duration)} long`, true);
     if (rg.to != null && rg.to - (rg.from || 0) < 2) return toast('Pick a range of at least a few seconds', true);
   }
-  if (S.user.credits < COST) { toast('You need 10 credits for a scan', true); return go('credits'); }
+  if (!S.user.unlimited && S.user.credits < COST) { toast('You need 10 credits for a scan', true); return go('credits'); }
   try { await ready; } catch { return; }
 
   let rec;
@@ -864,6 +898,11 @@ async function runScan(sc, url, rg, fail) {
   saveHistory(sc, ok, url);
 }
 
+async function redeem(code) {
+  try { const j = await api('/me/redeem', { method: 'POST', body: { code } }); setUser(j.user); $('#url').value = ''; toast('Unlimited scans unlocked'); }
+  catch (e) { toast(e.message, true); }
+}
+
 // ====================================================================================================================
 // YouTube access (Settings)
 // ====================================================================================================================
@@ -979,7 +1018,7 @@ addEventListener('blur', idle); addEventListener('focus', idle); idle();
 // ====================================================================================================================
 // Boot
 // ====================================================================================================================
-localStorage.removeItem('daz.api');       // old builds let the server address be typed in; it is fixed now and never shown
+if (!fg.isDev) $('#server-card')?.classList.add('hidden');       // customers of the installed app never need to see the server address
 (async () => {
   try { S.device = await fg.device(); } catch { S.device = { id: '', fp: '' }; }
   fg.attest(S.api).then(r => { if (r && r.ok === false) toast('This copy of the app could not be verified by the server and may be out of date or modified.', true); }).catch(() => { });
@@ -987,3 +1026,21 @@ localStorage.removeItem('daz.api');       // old builds let the server address b
   if (S.token) { try { setUser((await api('/me')).user); return enter(); } catch (e) { if (e.message.startsWith("Can't reach")) toast(e.message, true); else if (e.status === 401 || e.banned) { localStorage.removeItem('daz.token'); if (e.banned) toast(e.message, true); } } }
   $('#auth').classList.remove('hidden');
 })();
+
+// ---- app updates: the installed app downloads new versions by itself; this shows the button when one is ready ----
+function showUpdate(s) {
+  const b = $('#upd'); if (!b || !s) return;
+  const on = s.status === 'downloading' || s.status === 'ready';
+  b.classList.toggle('hidden', !on); b.classList.toggle('busy', s.status === 'downloading');
+  $('#upd-t').textContent = s.status === 'ready' ? `Restart to update to ${s.version}` : `Downloading update ${s.version || ''}…`;
+  if (s.status === 'ready' && !showUpdate.told) { showUpdate.told = true; toast(`DazFrames ${s.version} is ready. Press “Restart to update” in the sidebar.`); }
+}
+if (fg.updGet) {
+  fg.updGet().then(showUpdate).catch(() => { }); fg.onUpdate(showUpdate);
+  $('#upd').onclick = async () => {
+    if (!$('#stop').classList.contains('hidden') && !confirm('A scan is running. Restarting now stops it. Restart anyway?')) return;
+    await fg.updInstall();
+  };
+}
+
+$('#promo-code').onclick = async () => { try { await navigator.clipboard.writeText($('#promo-c').textContent); toast('Code copied'); } catch { toast($('#promo-c').textContent); } };

@@ -26,6 +26,7 @@ running 24/7 somewhere with a real web address (not "localhost").
    - `SERVER_SECRET` — any long random text. Make it up once, then **never
      change it** (changing it breaks the one-time welcome-credit tracking).
    - `TRUST_PROXY=1` — almost all hosts need this.
+   - `UNLIMITED_CODE` — your own private code (not the example one).
 3. **Start it.** The host runs `npm install` then `node server/index.js` (or
    `npm run server`) automatically on most platforms — check your host's
    "start command" setting if it asks.

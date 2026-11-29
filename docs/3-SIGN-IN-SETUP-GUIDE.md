@@ -12,7 +12,7 @@ no code changes needed.
 Every provider needs this same **redirect URL** registered on their side:
 
 ```
-https://your-server-address/auth/oauth/callback/google      (or /discord)
+https://your-server-address/auth/oauth/callback/google      (or /discord, or /twitter)
 ```
 
 (Use your real `PUBLIC_URL` from the publish guide instead of
@@ -60,6 +60,27 @@ and your email, nothing fancy needed for a small app.)
 
 ---
 
+## X (Twitter)
+
+1. Go to the [X Developer Portal](https://developer.x.com/) → create a
+   project and an app.
+2. In the app's **User authentication settings**, turn on **OAuth 2.0**, type
+   **Web App / Confidential client**.
+3. Add the callback URL:
+   `https://your-server-address/auth/oauth/callback/twitter`
+4. Copy the **Client ID** and **Client Secret**.
+5. On your server, set:
+   ```
+   TWITTER_CLIENT_ID=the client id
+   TWITTER_CLIENT_SECRET=the client secret
+   ```
+6. Restart the server.
+
+**Note:** X doesn't share the person's email address with apps, so accounts
+made with "Continue with X" have no email on file. That's normal and the app
+already handles it.
+
+---
 
 ## How to tell it worked
 

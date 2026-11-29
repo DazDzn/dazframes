@@ -15,7 +15,7 @@ anything to make that true. Here's why:
   anything. Copying the program doesn't copy any credits or any way to make
   new ones.
 - The 50 free "welcome" credits are **one-time per person**, tracked by
-  hashes of their email, their Google/Discord login, their computer, and
+  hashes of their email, their Google/Discord/X login, their computer, and
   their network — and that record is kept **even if they delete the
   account**, so making a new account doesn't refill it. This was already
   built in before I touched anything.
@@ -88,6 +88,7 @@ The server now keeps a rolling list of things that look like abuse and shows
 them in a new **Flags** page in the app, each linking to the account:
 - re-claiming welcome credits (new account, same device/email/network)
 - several accounts sharing one device or network
+- repeated wrong unlock codes
 - a banned identity trying to sign up again
 - scans that start but never check back in, over and over (can mean a
   patched client)
@@ -118,8 +119,13 @@ modified or relabeled copy that still tries to use **your** server and
   so you don't lock yourself out.
 
 ## Two things fixed in this build
-- **The unlimited unlock code was removed completely.** There is no code box, no `/me/redeem` route and no `UNLIMITED_CODE` setting any more.
-
+- **The unlock code (`/me/redeem`) had no secret of its own.** It shipped with a built-in
+  fallback (`199398`) that worked the moment `UNLIMITED_CODE` was left blank in
+  `server/.env` — and because that fallback lived in the public source, anyone who found it
+  (including in a shared copy of this project) could type it into any account and get
+  unlimited free scans, no exploit needed. That fallback is now gone: with `UNLIMITED_CODE`
+  unset, the unlock box rejects every code, full stop. Set your own private value in
+  `server/.env` to turn the feature back on for yourself.
 - **The app identity string (`APP_ID`) is now `dazframes-199398`** on both the app
   (`main.js`) and the server's default (`server/index.js`), instead of the generic
   `dazframes` it used to report. This feeds the attestation check described above: once you

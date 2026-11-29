@@ -21,12 +21,12 @@
   <symbol id="i-out" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-8 8M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/></symbol>
   <symbol id="i-logout" viewBox="0 0 24 24"><path d="M10 5H6.5A2.5 2.5 0 0 0 4 7.5v9A2.5 2.5 0 0 0 6.5 19H10M15 8l4 4-4 4M19 12H9"/></symbol>
   <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3.5 5 6.2v5.4c0 4.2 2.8 7.4 7 8.9 4.2-1.5 7-4.7 7-8.9V6.2L12 3.5Z"/><path d="M9.3 12.2l2 2 3.6-4"/></symbol>
   <symbol id="i-card" viewBox="0 0 24 24"><rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M3 10h18M7 15h3"/></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V5a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v2M6.5 7l.8 11.2a2 2 0 0 0 2 1.8h5.4a2 2 0 0 0 2-1.8L17.5 7M10 11v5M14 11v5"/></symbol>
   <symbol id="i-image" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="m20 16-4.5-4.5L7 20"/></symbol>
   <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
-  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></symbol>
-  <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 5.7A9.5 9.5 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a16 16 0 0 1-2.6 3.4M6.6 6.9A16 16 0 0 0 2.5 12S6 18.5 12 18.5c1.5 0 2.8-.4 4-.9M9.9 9.9a3 3 0 0 0 4.2 4.2"/></symbol>
+  <symbol id="i-x-logo" viewBox="0 0 24 24"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" fill="currentColor" stroke="none"/></symbol>
 </defs></svg>
 
 <div class="veil" aria-hidden="true"></div><div class="glow" id="glow" aria-hidden="true"></div>
@@ -49,20 +49,20 @@
     </div>
   </aside>
   <div class="auth-side">
-    <div class="auth-glow" aria-hidden="true"><i></i><i></i><i></i></div>
     <form id="auth-form" class="auth-card" novalidate>
       <a class="logo mob"><svg class="mark"><use href="#mark"/></svg><span class="wm">Daz</span><span class="prod">Frames</span></a>
       <h1 id="auth-title">Sign in</h1>
       <p class="muted" id="auth-sub">Find the best thumbnail frames in any stream or video.</p>
       <div class="social" id="social">
-        <button type="button" class="soc" data-p="google"><i class="sb g"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg></i>Continue with Google</button>
-        <button type="button" class="soc" data-p="discord"><i class="sb d"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z"/></svg></i>Continue with Discord</button>
+        <button type="button" class="soc" data-p="google"><i class="sb g">G</i>Continue with Google</button>
+        <button type="button" class="soc" data-p="discord"><i class="sb d">D</i>Continue with Discord</button>
+        <button type="button" class="soc" data-p="twitter"><i class="sb x"><svg class="ic"><use href="#i-x-logo"/></svg></i>Continue with X</button>
       </div>
       <p id="soc-wait" class="soc-wait hidden"><span class="spin"></span><span>Finish signing in in your browser…</span><button type="button" class="link" id="soc-cancel">Cancel</button></p>
       <div class="or"><span>or use email</span></div>
       <label class="fld hidden" id="name-row"><span>Name</span><input id="name" placeholder="What should we call you?" autocomplete="nickname" maxlength="40"></label>
       <label class="fld"><span>Email</span><input id="email" type="email" placeholder="you@email.com" required autocomplete="email"></label>
-      <label class="fld"><span>Password</span><span class="pw"><input id="password" type="password" placeholder="At least 8 characters" required autocomplete="current-password"><button type="button" class="eye" id="pw-eye" aria-label="Show password" aria-pressed="false"><svg class="ic eye-on"><use href="#i-eye"/></svg><svg class="ic eye-off"><use href="#i-eye-off"/></svg></button></span></label>
+      <label class="fld"><span>Password</span><input id="password" type="password" placeholder="At least 8 characters" required autocomplete="current-password"></label>
       <button id="auth-submit" class="btn lg">Sign in</button>
       <button id="auth-switch" type="button" class="link">New here? Create an account</button>
       <p class="fine hidden" id="auth-free"></p>
@@ -84,6 +84,7 @@
       <button data-view="admin" class="hidden"><svg class="ic"><use href="#i-users"/></svg>Accounts</button>
       <button data-view="flags" class="hidden"><svg class="ic"><use href="#i-flag"/></svg>Flags</button>
     </nav>
+    <button id="upd" class="upd hidden" type="button"><svg class="ic"><use href="#i-down"/></svg><span id="upd-t"></span></button>
     <div class="side-credits">
       <div class="ring" id="side-ring" style="--p:0"><img class="coin-ic" src="img/coin-sm.webp" alt=""></div>
       <div><div id="credits-pill" class="cpill">0 credits</div><small id="side-scans">0 scans left</small></div>
@@ -180,6 +181,7 @@
     <!-- ---------- billing and plan ---------- -->
     <section id="v-credits" class="view hidden">
       <div class="ph"><h2 class="page">Billing and plan</h2></div>
+      <div id="promo" class="promo hidden"><span class="promo-tag">Festive offer</span><span id="promo-t"></span><button id="promo-code" class="promo-code" type="button" title="Copy the code"><span id="promo-c"></span><svg class="ic"><use href="#i-copy"/></svg></button><span class="muted" id="promo-u"></span></div>
       <div class="two">
         <div class="billcol">
           <div class="card bal">
@@ -200,7 +202,7 @@
             <p class="fine" id="u-last"></p>
             <ul class="uhow">
               <li><svg class="ic"><use href="#i-bolt"/></svg>10 credits = 1 scan, whatever the stream length.</li>
-              <li><svg class="ic"><use href="#i-clock"/></svg>Credits never expire, so nothing is lost if you pause.</li>
+              <li><svg class="ic"><use href="#i-clock"/></svg>Membership credits last until the end of the month (yearly plan: the year). Credits you buy in a pack never expire.</li>
               <li><svg class="ic"><use href="#i-scan"/></svg>A scan that fails is refunded automatically.</li>
             </ul>
           </div>
@@ -236,7 +238,7 @@
           <p class="fine" id="mk-note">Credits are added a few seconds after payment.</p>
         </div>
       </div>
-      <h3 class="sec">History</h3><ul id="history" class="list card"></ul>
+      <div class="row2" style="justify-content:space-between;align-items:center"><h3 class="sec" style="margin:0">History</h3><button id="hist-clear" class="btn ghost sm hidden" type="button"><svg class="ic"><use href="#i-trash"/></svg>Clear my history</button></div><ul id="history" class="list card"></ul>
     </section>
 
     <!-- ---------- admin ---------- -->
@@ -249,20 +251,35 @@
     <section id="v-flags" class="view hidden">
       <div class="ph"><div><h2 class="page">Flags</h2><p class="muted">Things that look like account or credit abuse. A flag is a hint, not a verdict — open the account and decide.</p></div></div>
       <div class="card tbl"><table><thead><tr><th>When</th><th>Type</th><th>Account</th><th>Detail</th></tr></thead><tbody id="flags"></tbody></table></div>
-      <p id="flags-empty" class="muted hidden">No flags yet. This fills in as accounts behave oddly — repeated welcome-credit claims, a banned identity trying again, several accounts sharing one device, scans that never check back in, or an app build the server doesn\'t recognize.</p>
+      <p id="flags-empty" class="muted hidden">No flags yet. This fills in as accounts behave oddly — repeated welcome-credit claims, a banned identity trying again, wrong unlock codes, several accounts sharing one device, scans that never check back in, or an app build the server doesn\'t recognize.</p>
     </section>
 
     <!-- ---------- settings ---------- -->
     <section id="v-account" class="view hidden">
-      <div class="ph"><h2 class="page">Settings</h2></div>
-      <div class="set">
-        <div class="card">
-          <h3>Profile</h3>
-          <label class="fld"><span>Name</span><input id="set-name" maxlength="40" autocomplete="off"></label>
-          <label class="fld"><span>Email</span><input id="set-email" readonly></label>
-          <div class="chips2" id="set-prov"></div>
-          <div class="row2"><button id="save-name" class="btn sm" type="button">Save name</button><button id="logout" class="btn ghost sm" type="button"><svg class="ic"><use href="#i-logout"/></svg>Sign out</button></div>
-        </div>
+      <div class="ph"><h2 class="page">Settings</h2><p class="muted">Your profile, plan and sign-in</p></div>
+      <div class="acct">
+        <nav class="acct-nav" aria-label="Settings sections">
+          <button class="on" data-tab="profile" type="button"><svg class="ic"><use href="#i-users"/></svg>Profile</button>
+          <button data-tab="plan" type="button"><svg class="ic"><use href="#i-card"/></svg>Plan &amp; credits</button>
+          <button data-tab="app" type="button"><svg class="ic"><use href="#i-sliders"/></svg>App &amp; scanning</button>
+          <button data-tab="security" type="button"><svg class="ic"><use href="#i-shield"/></svg>Account &amp; security</button>
+        </nav>
+        <div class="acct-body">
+          <div class="spane" data-pane="profile">
+            <h3 class="sp-t">Profile</h3><p class="sp-s muted">How you show up in DazFrames.</p>
+            <div class="srow"><div><b>Name</b><span class="muted">Shown next to your credits in the sidebar.</span></div><div class="sctl"><input id="set-name" maxlength="40" autocomplete="off"><button id="save-name" class="btn sm" type="button">Save</button></div></div>
+            <div class="srow"><div><b>Email</b><span class="muted">What you sign in with.</span></div><div class="sctl"><input id="set-email" readonly></div></div>
+            <div class="srow"><div><b>Sign-in methods</b><span class="muted">The ways you can get into this account.</span></div><div class="chips2" id="set-prov"></div></div>
+          </div>
+          <div class="spane hidden" data-pane="plan">
+            <h3 class="sp-t">Plan &amp; credits</h3><p class="sp-s muted">Your plan and the credits you have left.</p>
+            <div class="srow"><div><b>Plan</b><span class="muted" id="sp-plan-note">Loading…</span></div><b class="sval" id="sp-plan">…</b></div>
+            <div class="srow"><div><b>Credits</b><span class="muted" id="sp-credits-note"></span></div><b class="sval" id="sp-credits">…</b></div>
+            <div class="srow"><div><b>Billing and plan</b><span class="muted">Top up, change your plan or manage your card.</span></div><button id="sp-open-billing" class="btn sm" type="button">Open</button></div>
+          </div>
+          <div class="spane hidden" data-pane="app">
+            <h3 class="sp-t">App &amp; scanning</h3><p class="sp-s muted">How scans run on this computer.</p>
+            <div class="set one">
         <div class="card" id="perf-card">
           <h3>Performance</h3>
           <p class="muted">By default the face model runs on your graphics card, which is the faster way. <b>Light mode</b> uses none of it (no VRAM), so a game keeps everything; the scan then runs on the processor and finds the same frames, a little slower. Either way the window stops drawing animations while a game is in front.</p>
@@ -289,10 +306,19 @@
           <div class="row2"><button id="yt-test" class="btn sm" type="button">Test YouTube</button><button id="yt-update" class="btn ghost sm" type="button">Update video reader</button></div>
           <p id="yt-msg" class="yt-msg muted"></p>
         </div>
-        <div class="card danger">
-          <h3>Delete account</h3>
-          <p class="muted">Permanently removes your account, your credits and your scan history. This cannot be undone, and deleting does not give you a new set of welcome credits if you sign up again.</p>
-          <div class="row2"><button id="del-open" class="btn bad sm" type="button"><svg class="ic"><use href="#i-trash"/></svg>Delete my account</button></div>
+        <div class="card" id="server-card">
+          <h3>Server</h3>
+          <label class="fld"><span>Server address</span><input id="api-url"></label>
+          <div class="row2"><button id="save-api" class="btn w sm" type="button">Save address</button></div>
+        </div>
+            </div>
+          </div>
+          <div class="spane hidden" data-pane="security">
+            <h3 class="sp-t">Account &amp; security</h3><p class="sp-s muted">Signing in, signing out and deleting your account.</p>
+            <div class="srow"><div><b>Signed in as</b><span class="muted" id="sec-email"></span></div></div>
+            <button id="logout" class="btn lg" type="button"><svg class="ic"><use href="#i-logout"/></svg>Sign out</button>
+            <div class="srow danger"><div><b>Delete account</b><span class="muted">Permanently removes your account, your credits and your scan history. This cannot be undone, and deleting does not give you a new set of welcome credits if you sign up again.</span></div><button id="del-open" class="btn bad sm" type="button"><svg class="ic"><use href="#i-trash"/></svg>Delete account</button></div>
+          </div>
         </div>
       </div>
     </section>
@@ -313,7 +339,7 @@
   <div class="modal-card">
     <h3 id="del-h">Delete your account?</h3>
     <p class="muted">This permanently removes your account, credits and scan history. Any unused credits are lost.</p>
-    <label class="fld hidden" id="del-pw-row"><span>Your password</span><span class="pw"><input id="del-pw" type="password" autocomplete="current-password"><button type="button" class="eye" id="del-eye" aria-label="Show password" aria-pressed="false"><svg class="ic eye-on"><use href="#i-eye"/></svg><svg class="ic eye-off"><use href="#i-eye-off"/></svg></button></span></label>
+    <label class="fld hidden" id="del-pw-row"><span>Your password</span><input id="del-pw" type="password" autocomplete="current-password"></label>
     <label class="fld"><span>Type DELETE to confirm</span><input id="del-confirm" placeholder="DELETE" autocomplete="off" spellcheck="false"></label>
     <div class="row2 end"><button id="del-cancel" class="btn ghost sm" type="button">Keep my account</button><button id="del-go" class="btn bad sm" type="button" disabled>Delete forever</button></div>
   </div>

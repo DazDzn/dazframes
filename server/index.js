@@ -23,6 +23,11 @@ const IP_LIMIT = +env('FREE_PER_IP', 3);                     // at most this man
 const BONUS_OAUTH_ONLY = env('BONUS_OAUTH_ONLY', '') === '1'; // 1 = only Google / Discord / X sign-ups get welcome credits (hardest to farm)
 const PUBLIC_URL = env('PUBLIC_URL', 'http://localhost:' + PORT).replace(/\/$/, '');
 const SECRET = env('SERVER_SECRET', '');                     // salts the stored identity hashes. Set it once and never change it.
+// No built-in fallback code any more: '199398' used to ship here as the default, which means it was sitting in the
+// public source for anyone to read and redeem for free unlimited credits. Until you set your own private
+// UNLIMITED_CODE in server/.env, the unlock feature is simply off (see the /me/redeem check below) rather than
+// silently guarded by a code everyone can find.
+const UNLIMITED_CODE = String(env('UNLIMITED_CODE', ''));
 const APP_ID = env('APP_ID', 'dazframes-199398');             // the identity THIS deployment serves; a renamed/rebranded copy that reports a different id is refused below
 const MIN_APP_VERSION = env('MIN_APP_VERSION', '');          // e.g. "2.5.0" — apps older than this are refused, so an old cracked/unpatched copy stops working once you raise this
 const KNOWN_HASHES = new Set(String(env('KNOWN_APP_HASHES', '')).split(',').map(s => s.trim()).filter(Boolean));   // sha256 of the packaged app code for builds you put out yourself; set after your first real build (see docs)
@@ -54,10 +59,13 @@ const eq = (a, b) => { a = Buffer.from(String(a)); b = Buffer.from(String(b)); r
 
 // ---------- users ----------
 const publicUser = u => ({
-  id: u.id, email: u.email || '', name: u.name || '', role: u.role, credits: u.credits, createdAt: u.createdAt,
+  id: u.id, email: u.email || '', name: u.name || '', role: u.role, credits: u.credits, unlimited: !!u.unlimited, createdAt: u.createdAt,
   providers: Object.keys(u.providers || {}), hasPassword: !!u.hash, welcomed: !!u.welcomed, banned: !!u.banned,
 });
+// u.credits is the whole balance. u.exp = { n, at } is the part of it that came from a membership and runs out at `at`.
+// Scans use that part first, so the credits that expire are always spent before the ones that don't (packs, welcome credits, support).
 function log(u, type, credits, extra = {}) {
+  if (type === 'scan' && credits < 0 && u.exp) { u.exp.n -= Math.min(-credits, u.exp.n); if (u.exp.n <= 0) u.exp = null; }
   u.credits += credits;
   db.ledger.push({ id: rid(), userId: u.id, type, credits, at: Date.now(), ...extra });
   save();
@@ -150,7 +158,7 @@ const userFor = req => {
 const routes = [];
 const on = (method, pattern, ...fns) => routes.push({ method, re: new RegExp('^' + pattern.replace(/:(\w+)/g, '(?<$1>[^/]+)') + '$'), fns });
 const HttpErr = (code, msg) => Object.assign(new Error(msg), { code });
-const needUser = (role) => req => { const u = userFor(req); if (!u) throw HttpErr(401, 'Please sign in again'); if (u.banned) throw HttpErr(403, 'This account has been banned.'); if (role && u.role !== role) throw HttpErr(403, 'Admins only'); req.user = u; };
+const needUser = (role) => req => { const u = userFor(req); if (!u) throw HttpErr(401, 'Please sign in again'); if (u.banned) throw HttpErr(403, 'This account has been banned.'); expireCredits(u); if (role && u.role !== role) throw HttpErr(403, 'Admins only'); req.user = u; };
 const limits = {};
 function limit(key, max, ms) {                       // simple sliding-window rate limit
   const now = Date.now(), a = (limits[key] = (limits[key] || []).filter(t => now - t < ms));
@@ -242,6 +250,12 @@ const PROVIDERS = {
     extra: { prompt: 'consent' },
     profile: j => ({ pid: j.id, email: j.verified ? j.email : '', name: j.global_name || j.username || '' }),
   },
+  twitter: {
+    id: env('TWITTER_CLIENT_ID', ''), secret: env('TWITTER_CLIENT_SECRET', ''), scope: 'users.read tweet.read', pkce: true, basic: true,
+    auth: EP('TWITTER_AUTH_URL', 'https://x.com/i/oauth2/authorize'), token: EP('TWITTER_TOKEN_URL', 'https://api.x.com/2/oauth2/token'), me: EP('TWITTER_ME_URL', 'https://api.x.com/2/users/me'),
+    extra: {},
+    profile: j => ({ pid: j.data && j.data.id, email: '', name: (j.data && (j.data.name || j.data.username)) || '' }),     // X does not share an email address
+  },
 };
 const oauth = new Map();     // state -> { provider, verifier, poll, device, ip, at, status, result }
 const b64u = b => b.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -326,10 +340,41 @@ on('POST', '/me/delete', auth, async req => {
   db.ledger = db.ledger.filter(l => l.userId !== u.id || l.amountUsd).map(l => l.userId === u.id ? { ...l, userId: 'deleted', note: undefined } : l);
   saveNow(); return { ok: true };
 });
-const LABEL = { purchase: 'Bought credits', admin: 'Added by support', scan: 'Scan', refund: 'Scan refunded', bonus: 'Welcome credits', membership: 'Membership credits' };
+const codeFails = {};
+on('POST', '/me/redeem', auth, req => {
+  if (!UNLIMITED_CODE) throw HttpErr(400, 'Invalid code');
+  const f = codeFails[req.user.id];
+  if (f && f.n >= 8 && Date.now() - f.at < 30 * 60e3) throw HttpErr(429, 'Too many attempts. Try again later.');
+  if (!eq(String(req.body.code || '').trim(), UNLIMITED_CODE)) {
+    const n = (f && Date.now() - f.at < 30 * 60e3 ? f.n : 0) + 1;
+    codeFails[req.user.id] = { n, at: Date.now() };
+    if (n === 5) flag('code-bruteforce', `${n} wrong unlock codes in a row`, { userId: req.user.id });
+    throw HttpErr(400, 'Invalid code');
+  }
+  delete codeFails[req.user.id];
+  if (!req.user.unlimited) { req.user.unlimited = true; log(req.user, 'code', 0, { note: 'Unlimited credits' }); }
+  return { user: publicUser(req.user) };
+});
+const LABEL = { purchase: 'Bought credits', admin: 'Added by support', scan: 'Scan', refund: 'Scan refunded', bonus: 'Welcome credits', code: 'Unlimited unlocked', membership: 'Membership credits', expire: 'Credits expired' };
 on('GET', '/me/history', auth, req => ({
   items: db.ledger.filter(l => l.userId === req.user.id && l.type !== 'bonus-denied').map(l => ({ at: l.at, credits: l.credits, label: (LABEL[l.type] || l.type) + (l.note && !['scan', 'bonus'].includes(l.type) ? ' · ' + l.note : '') })).sort((a, b) => b.at - a.at).slice(0, 100),
 }));
+
+
+// Clear history: wipes ONE account's scans, credit history and payment history. The credit balance is not changed.
+// Money lines with a Stripe reference are kept only as blank, anonymous stubs (no name, no amount, nothing shown anywhere): they stop a
+// payment that Stripe sends a second time from adding its credits twice.
+function clearHistory(u) {
+  const scans = db.scans.filter(s => s.userId === u.id).length;
+  db.scans = db.scans.filter(s => s.userId !== u.id);
+  let lines = 0;
+  db.ledger = db.ledger.flatMap(l => {
+    if (l.userId !== u.id) return [l];
+    lines++;
+    return l.ref && (l.amountUsd || ['membership', 'purchase'].includes(l.type)) ? [{ id: l.id, userId: 'cleared', type: 'cleared', credits: 0, at: l.at, ref: l.ref }] : [];
+  });
+  saveNow(); return { scans, lines };
+}
 
 // ---------- billing ----------
 const stripeKey = () => env('STRIPE_SECRET_KEY', '');
@@ -344,21 +389,41 @@ const stripe = async (method, p, form) => {
 //           grantsLeft + nextGrantAt (yearly only: the server hands out each month's credits), frozenAt, frozenUntil }
 // Monthly: Stripe charges every month and each paid invoice adds that month's credits.
 // Yearly:  Stripe charges once a year; the server adds the credits itself, once a month, for 12 months (see sweepMemberships).
-// Credits never expire: whatever is not used stays in the balance.
+// Membership credits last until the end of the period that was paid: the month on a monthly plan, the whole year on a yearly plan (see expireCredits).
+// Credits bought as a pack, without a membership, never expire.
 const addMonths = (t, n) => { const d = new Date(t); d.setUTCMonth(d.getUTCMonth() + n); return d.getTime(); };
+// Festive offer shown in the app until PROMO_UNTIL. The discount itself is a coupon + promotion code you make in Stripe (same code, same end date);
+// customers type the code in the "Add promotion code" box on the Stripe page. To stop showing it earlier set PROMO_CODE=off in .env.
+const PROMO_CODE = String(env('PROMO_CODE', 'DAZWINTER')).toUpperCase(), PROMO_PERCENT = Number(env('PROMO_PERCENT', '20')) || 0, PROMO_UNTIL = Date.parse(env('PROMO_UNTIL', '2026-12-10T23:59:59+01:00')) || 0;
+const EXPIRY_GRACE = 6 * 36e5;     // a few hours of slack so a renewal that lands a little late never finds the old credits already gone
+// Membership credits last to the end of the paid month (monthly plan) or year (yearly plan), then expire. Pack, welcome and support credits never expire.
+function expireCredits(u, now = Date.now(), force = false) {
+  const e = u.exp; if (!e) return 0;
+  if (!force && (e.at > now || (u.sub && u.sub.status === 'frozen'))) return 0;      // a frozen membership keeps its credits until it restarts
+  const lose = Math.min(e.n, Math.max(0, u.credits)); u.exp = null;
+  if (lose > 0 && !u.unlimited) { u.credits -= lose; db.ledger.push({ id: rid(), userId: u.id, type: 'expire', credits: -lose, at: now }); }
+  save(); return lose;
+}
+// carry = true is for the monthly top-ups inside one paid year: what is left stays, all of it runs out together at the end of the year.
+function grantMembershipCredits(u, credits, expiresAt, extra, carry = false) {
+  if (!carry) expireCredits(u, Date.now(), true);      // what is left of the last paid period ends here, the new one starts fresh
+  log(u, 'membership', credits, extra);
+  u.exp = { n: (carry && u.exp ? u.exp.n : 0) + credits, at: expiresAt }; save();
+}
+const periodEndFor = (interval, now) => addMonths(now, interval === 'year' ? 12 : 1) + EXPIRY_GRACE;
 const subPeriodEnd = o => ((o.current_period_end ?? (o.items && o.items.data && o.items.data[0] && o.items.data[0].current_period_end)) || 0) * 1000;
 const planLabel = sub => `${PLANS[sub.plan].credits} credits / month · ${sub.interval === 'year' ? 'billed yearly' : 'billed monthly'}`;
 const userOfSub = id => id && db.users.find(x => x.sub && x.sub.id === id);
 
 function startMembership(u, subId, plan, interval, ref, paidCents, now = Date.now()) {
   const P = PLANS[plan]; if (!P) return;
-  u.sub = { id: subId, plan, interval, status: 'active', periodEnd: 0, cancelAtPeriodEnd: false, grantsLeft: interval === 'year' ? 11 : 0, nextGrantAt: interval === 'year' ? addMonths(now, 1) : 0 };
-  log(u, 'membership', P.credits, { amountUsd: paidCents / 100, ref, note: interval === 'year' ? 'Yearly plan, month 1 of 12' : 'Monthly plan' });
+  u.sub = { id: subId, plan, interval, status: 'active', periodEnd: 0, cancelAtPeriodEnd: false, grantsLeft: interval === 'year' ? 11 : 0, nextGrantAt: interval === 'year' ? addMonths(now, 1) : 0, yearEnd: interval === 'year' ? addMonths(now, 12) : 0 };
+  grantMembershipCredits(u, P.credits, periodEndFor(interval, now), { amountUsd: paidCents / 100, ref, note: interval === 'year' ? 'Yearly plan, month 1 of 12' : 'Monthly plan' });
 }
 function renewMembership(u, ref, paidCents, now = Date.now()) {
   const m = u.sub, P = PLANS[m.plan];
-  m.status = 'active'; m.grantsLeft = m.interval === 'year' ? 11 : 0; m.nextGrantAt = m.interval === 'year' ? addMonths(now, 1) : 0;
-  log(u, 'membership', P.credits, { amountUsd: paidCents / 100, ref, note: m.interval === 'year' ? 'Yearly plan renewed, month 1 of 12' : 'Monthly renewal' });
+  m.status = 'active'; m.grantsLeft = m.interval === 'year' ? 11 : 0; m.nextGrantAt = m.interval === 'year' ? addMonths(now, 1) : 0; m.yearEnd = m.interval === 'year' ? addMonths(now, 12) : 0;
+  grantMembershipCredits(u, P.credits, periodEndFor(m.interval, now), { amountUsd: paidCents / 100, ref, note: m.interval === 'year' ? 'Yearly plan renewed, month 1 of 12' : 'Monthly renewal' });
 }
 // Keep our copy in step with Stripe (cancel from the Stripe portal, failed card, ...). A frozen membership stays frozen.
 function applySub(u, o) {
@@ -372,11 +437,13 @@ function applySub(u, o) {
 
 const planInfo = u => {
   const spent = db.ledger.filter(l => l.userId === u.id && l.amountUsd).reduce((a, l) => a + l.amountUsd, 0), m = u.sub && u.sub.status !== 'canceled' ? u.sub : null;
-  const label = m ? planLabel(m) + (m.status === 'frozen' ? ' (frozen)' : '') : 'Pay as you go';
+  const label = u.unlimited ? 'Unlimited' : m ? planLabel(m) + (m.status === 'frozen' ? ' (frozen)' : '') : 'Pay as you go';
   return {
-    plan: m ? m.plan : 'credits', label, credits: u.credits, pack: { credits: PACK, price: PRICE, scans: PACK / COST }, spent,
+    plan: u.unlimited ? 'unlimited' : m ? m.plan : 'credits', label, credits: u.credits, pack: { credits: PACK, price: PRICE, scans: PACK / COST }, spent,
     canBuy: !!env('PAYMENT_LINK', ''), canSubscribe: !!stripeKey(), canManage: !!stripeKey(), hasBilling: !!(u.stripeCustomer || spent),
     plans: Object.entries(PLANS).map(([id, p]) => ({ id, credits: p.credits, scans: p.credits / COST, month: p.month / 100, year: p.year / 100, yearPerMonth: Math.round(p.year / 12) / 100 })),
+    expiring: u.exp && u.exp.n > 0 && !u.unlimited ? { credits: Math.min(u.exp.n, u.credits), at: u.exp.at } : null,
+    promo: PROMO_CODE !== 'OFF' && PROMO_PERCENT > 0 && PROMO_UNTIL > Date.now() ? { code: PROMO_CODE, percent: PROMO_PERCENT, until: PROMO_UNTIL } : null,
     freezeMaxDays: FREEZE_MAX_DAYS,
     creditMaker: { min: CREDIT_MIN, max: CREDIT_MAX, step: CREDIT_STEP, base: CREDIT_BASE, floor: CREDIT_FLOOR, fullAt: CREDIT_FULL_AT, round: CREDIT_ROUND, enabled: !!stripeKey() },
     membership: m && { plan: m.plan, interval: m.interval, status: m.status, creditsPerMonth: PLANS[m.plan].credits, price: PLANS[m.plan][m.interval] / 100, periodEnd: m.periodEnd || 0, cancelAtPeriodEnd: !!m.cancelAtPeriodEnd, frozenAt: m.frozenAt || 0, frozenUntil: m.frozenUntil || 0, nextGrantAt: m.interval === 'year' && m.grantsLeft > 0 ? m.nextGrantAt : 0 },
@@ -403,8 +470,10 @@ on('POST', '/billing/subscribe', auth, async req => {
     'line_items[0][quantity]': '1',
     ...(priceId ? { 'line_items[0][price]': priceId } : {
       'line_items[0][price_data][currency]': 'usd', 'line_items[0][price_data][unit_amount]': String(P[interval]), 'line_items[0][price_data][recurring][interval]': interval,
-      'line_items[0][price_data][product_data][name]': `DazFrames ${P.credits} credits / month (${interval === 'year' ? 'yearly' : 'monthly'})`,
+      'line_items[0][price_data][product_data][name]': `DazFrames ${P.credits} credits / month`,
+      'line_items[0][price_data][product_data][description]': `${P.credits} credits a month (${P.credits / COST} scans). ${interval === 'year' ? 'Credits are added every month and last until the end of the year. Billed yearly.' : 'Credits last until the end of the month. Billed monthly.'}`,
     }),
+    allow_promotion_codes: 'true', locale: 'en',
     ...Object.fromEntries(Object.entries(md).flatMap(([k, v]) => [[`metadata[${k}]`, v], [`subscription_data[metadata][${k}]`, v]])),
     ...(u.stripeCustomer ? { customer: u.stripeCustomer } : u.email ? { customer_email: u.email } : {}),
   };
@@ -422,7 +491,7 @@ on('POST', '/billing/credits', auth, async req => {
     mode: 'payment', client_reference_id: u.id, success_url: env('PORTAL_RETURN_URL', PUBLIC_URL), cancel_url: env('PORTAL_RETURN_URL', PUBLIC_URL),
     'line_items[0][quantity]': '1', 'line_items[0][price_data][currency]': 'usd', 'line_items[0][price_data][unit_amount]': String(cents),
     'line_items[0][price_data][product_data][name]': `DazFrames ${credits} credits`, 'line_items[0][price_data][product_data][description]': `${credits / COST} scans. Credits never expire.`,
-    'customer_creation': 'always',
+    'customer_creation': 'always', allow_promotion_codes: 'true', locale: 'en',
     ...Object.fromEntries(Object.entries(md).flatMap(([k, v]) => [[`metadata[${k}]`, v], [`payment_intent_data[metadata][${k}]`, v]])),
     ...(u.stripeCustomer ? { customer: u.stripeCustomer } : u.email ? { customer_email: u.email } : {}),
   };
@@ -461,8 +530,9 @@ on('POST', '/me/membership/freeze', auth, async req => {
 async function unfreezeMembership(u, now = Date.now()) {
   const m = u.sub; if (!m || m.status !== 'frozen') return false;
   const prev = { ...m }, away = Math.max(0, now - m.frozenAt);
+  if (u.exp) u.exp.at += away;                                       // the credits waited for them while frozen
   m.status = 'active'; m.frozenAt = m.frozenUntil = 0;               // set first: the payment webhook of a restart can arrive before Stripe's reply does
-  if (m.interval === 'year') { m.nextGrantAt = (m.nextGrantAt || now) + away; m.periodEnd = (m.periodEnd || now) + away; }
+  if (m.interval === 'year') { if (m.yearEnd) m.yearEnd += away; m.nextGrantAt = (m.nextGrantAt || now) + away; m.periodEnd = (m.periodEnd || now) + away; }
   save();
   try {
     if (m.interval === 'year') await stripe('POST', '/subscriptions/' + m.id, { trial_end: String(Math.ceil(m.periodEnd / 1000)), proration_behavior: 'none' });
@@ -482,13 +552,14 @@ on('POST', '/me/membership/unfreeze', auth, async req => {
 async function sweepMemberships(now = Date.now()) {
   let n = 0;
   for (const u of db.users) {
+    expireCredits(u, now);
     const m = u.sub; if (!m) continue;
     if (m.status === 'frozen' && m.frozenUntil && m.frozenUntil <= now) { try { if (await unfreezeMembership(u, now)) n++; } catch (e) { console.error('Auto-unfreeze failed for', u.id, e.message); } }
     if (m.interval === 'year' && m.status === 'active' && m.grantsLeft > 0) {
       const total = 12;
-      while (m.grantsLeft > 0 && m.nextGrantAt && m.nextGrantAt <= now) {
+      while (m.grantsLeft > 0 && m.nextGrantAt && m.nextGrantAt <= now && (!m.yearEnd || m.nextGrantAt < m.yearEnd)) {
         const k = total - m.grantsLeft + 1;
-        log(u, 'membership', PLANS[m.plan].credits, { note: `Yearly plan, month ${k} of 12` });
+        grantMembershipCredits(u, PLANS[m.plan].credits, Math.max((m.yearEnd || addMonths(now, 12)) + EXPIRY_GRACE, now + 864e5), { note: `Yearly plan, month ${k} of 12` }, true);
         m.grantsLeft--; m.nextGrantAt = addMonths(m.nextGrantAt, 1); n++;
       }
       save();
@@ -544,7 +615,7 @@ on('POST', '/billing/webhook', (req, res) => {
 
 // ---------- scans ----------
 on('POST', '/scan/start', auth, req => {
-  const cost = COST;
+  const cost = req.user.unlimited ? 0 : COST;
   if (req.user.credits < cost) throw HttpErr(402, `A scan costs ${COST} credits`);
   const s = { id: rid(), userId: req.user.id, url: String(req.body.url || '').slice(0, 300), status: 'running', at: Date.now(), cost };
   db.scans.push(s); log(req.user, 'scan', -cost, { ref: s.id });
@@ -605,7 +676,7 @@ on('POST', '/app/attest', req => {
 on('GET', '/scan/:id/status', auth, req => {
   const s = db.scans.find(x => x.id === req.params.id && x.userId === req.user.id);
   if (!s) throw HttpErr(404, 'No such scan');
-  return { status: s.status, ok: s.status === 'running' && req.user.credits >= 0 };
+  return { status: s.status, ok: s.status === 'running' && (req.user.unlimited || req.user.credits >= 0) };
 });
 
 // ---------- admin ----------
@@ -624,6 +695,13 @@ on('POST', '/admin/users/:id/credits', admin, req => {
   log(u, 'admin', n, { amountUsd: paid || undefined, note: String(req.body.note || `by ${req.user.email || req.user.name}`).slice(0, 120) });
   return { user: stats(u) };
 });
+on('POST', '/admin/users/:id/clear-history', admin, req => {
+  const u = db.users.find(x => x.id === req.params.id); if (!u) throw HttpErr(404, 'User not found');
+  const r = clearHistory(u); console.log(`History cleared for ${u.id} by ${req.user.id}: ${r.scans} scans, ${r.lines} lines`);
+  return { ok: true, ...r };
+});
+// an admin clearing their own history (same wipe, from the Billing screen)
+on('POST', '/me/history/clear', admin, req => ({ ok: true, ...clearHistory(req.user) }));
 // Ban: signs the account out now, and remembers every email / social login / computer / network ever seen on it, so none of
 // them can sign in OR make a brand-new account afterwards. The account and its history are kept (nothing is deleted).
 on('POST', '/admin/users/:id/ban', admin, req => {
@@ -663,6 +741,7 @@ if (process.argv[2] === 'unban-network') {
 }
 if (require.main === module) {
   if (!SECRET) console.warn('! SERVER_SECRET is not set. Set it (any long random text) so identity hashes cannot be rebuilt from this file. Do not change it later.');
+  if (!process.env.UNLIMITED_CODE) console.warn('! UNLIMITED_CODE is not set: the unlock-code box will reject every code until you set UNLIMITED_CODE=... in server/.env to something private.');
   server.listen(PORT, () => console.log('DazFrames server on http://localhost:' + PORT + ` (welcome credits: ${FREE})`));
 }
 module.exports = { server, sweepScans, sweepMemberships, db, creditPrice };   // `db` is exported only so tests can promote a user to admin in-process; it is never reachable over HTTP

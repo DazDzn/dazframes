@@ -15,7 +15,7 @@ npm run server
 ## Step 2 — Create your own normal account first
 
 Open the DazFrames app and sign up for an account **the normal way** (email,
-or Google/Discord) — exactly like any customer would. Remember the email
+or Google/Discord/X) — exactly like any customer would. Remember the email
 you used.
 
 ## Step 3 — Turn that account into an admin account
@@ -44,7 +44,7 @@ regular customers never do.
 
 ## Step 5 — What you can do on the Accounts page
 
-- **See everyone**: every account, their credits,
+- **See everyone**: every account, their credits (or "∞" for unlimited),
   how many scans they've completed, how much they've paid, and when they
   joined.
 - **Search**: the box at the top filters by name or email.
@@ -64,7 +64,7 @@ Click their row → **Ban** → optionally type a reason → confirm.
 This immediately:
 - Signs them out everywhere, right away.
 - Blocks their email address from signing in or registering again.
-- Blocks their Google/Discord login from being used again.
+- Blocks their Google/Discord/X login from being used again.
 - Blocks **that computer** from signing in or making a new account.
 - Blocks **that network connection (IP address)** from making a new account.
 

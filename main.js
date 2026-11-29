@@ -58,7 +58,25 @@ app.whenReady().then(() => {
     } catch { return new Response('not found', { status: 404 }); }
   });
   createWindow();
+  startUpdater();
 });
+// ---------- automatic updates (installed app only) ----------
+// The installed app checks GitHub Releases shortly after it opens and every few hours. A new version downloads in the background;
+// when it is ready the sidebar shows "Restart to update". If the person ignores it, it installs by itself the next time they close the app.
+let updState = { status: 'idle', version: '' }, updater = null;
+const sendUpd = s => { updState = s; try { if (win && !win.isDestroyed()) win.webContents.send('update:state', s); } catch { } };
+ipcMain.handle('update:get', () => updState);
+ipcMain.handle('update:install', () => { if (updater && updState.status === 'ready') { setImmediate(() => updater.quitAndInstall(false, true)); return true; } return false; });
+function startUpdater() {
+  if (!app.isPackaged || process.env.DAZ_NO_UPDATE) return;
+  try { updater = require('electron-updater').autoUpdater; } catch (e) { console.error('updater missing', e && e.message); return; }
+  updater.autoDownload = true; updater.autoInstallOnAppQuit = true;
+  updater.on('update-available', i => sendUpd({ status: 'downloading', version: i.version }));
+  updater.on('update-downloaded', i => sendUpd({ status: 'ready', version: i.version }));
+  updater.on('error', e => console.error('updater:', e && e.message));
+  const check = () => updater.checkForUpdates().catch(() => { });
+  setTimeout(check, 8000); setInterval(check, 4 * 36e5).unref();
+}
 app.on('window-all-closed', () => { fs.rmSync(TMP, { recursive: true, force: true }); app.quit(); });
 
 // while a scan runs: stop the computer from sleeping and let the window keep running behind other apps

@@ -1,10 +1,10 @@
-# DazFrames 2.6.4
+# DazFrames 2.6.3
 
 Finds the best thumbnail frames in a Twitch, Kick or YouTube stream or VOD.
 
 **New here / the person running this app?** See **[docs/0-START-HERE.md](./docs/0-START-HERE.md)**
 for plain-English, step-by-step guides: becoming admin, publishing the app,
-setting up Google/Discord sign-in, the Windows "unverified" warning, and
+setting up Google/Discord/X sign-in, the Windows "unverified" warning, and
 protecting the app from abuse. This README below is the full technical
 reference.
 
@@ -20,17 +20,6 @@ npm run dist       # build the installer
 ```
 
 Express is no longer needed: the server now has zero dependencies, so `npm install` is lighter.
-
-## What changed in 2.6.4
-
-- **X (Twitter) sign-in removed.** The button, the server provider and the docs are gone. Google and Discord stay.
-- **Unlimited code removed completely.** No code box, no `/me/redeem` route, no `UNLIMITED_CODE` setting, no unlimited flag.
-- **Password eye.** The sign-in and delete-account password boxes have an eye button to show what you type.
-- **New Google and Discord logos** on the sign-in buttons.
-- **Credits update by themselves.** The sidebar balance refreshes every few seconds and when the window comes back to the front.
-- **One account per verified email.** Signing in with Google and with Discord using the same verified email opens the same account (covered by a server test).
-- The Server address box is only shown when running from source (`npm start`); the installed app never shows it.
-- If you use `STRICT_INTEGRITY`, this release changes `src/app.js`, so add the new hash to `KNOWN_APP_HASHES` after building.
 
 ## What changed in 2.6.3
 
@@ -69,7 +58,7 @@ Everything else, including the newer image viewer, is unchanged from 2.5.10. The
 
 **Credit maker.** Billing and plan has a new "Make your own pack" card: the customer picks any number of credits
 (50 to 5000, in steps of 10 = one scan) with a slider, the +/- buttons, quick chips or by typing, sees the scans and the price
-live, and pays once. Credits never expire. The price is 13¢ per credit, sliding down to 11¢ per credit from 2000 credits, rounded up to the next $10 (so $10, $110, $240, never $64 or $245)
+live, and pays once. Pack credits never expire (membership credits do, see below). The price is 13¢ per credit, sliding down to 11¢ per credit from 2000 credits, rounded up to the next $10 (so $10, $110, $240, never $64 or $245)
 (`CREDIT_BASE`, `CREDIT_FLOOR`, `CREDIT_FULL_AT` at the top of `server/index.js`; the app reads them from `/me/plan`).
 The server works out the price itself when it creates the Stripe checkout (`POST /billing/credits`) and only adds the credits
 once Stripe says the money has arrived (`checkout.session.completed` / `async_payment_succeeded`), once per payment.
@@ -91,7 +80,7 @@ the browser tests could not start; they are added. (`tests/ui.test.py` still sto
 | 200 credits / month | $19 | $199 |
 | 500 credits / month | $49 | $499 |
 
-Credits never expire. The server makes the Stripe checkout page itself (no Payment Links to set up), the plan is taken from
+Membership credits last until the end of the period that was paid: the month on a monthly plan, the whole year on a yearly plan (unused ones are then removed and the next period starts fresh); credits from packs, welcome credits and support credits never expire. Scans use the membership credits first. The server makes the Stripe checkout page itself (no Payment Links to set up), the plan is taken from
 metadata the server put on the checkout, and every payment is credited once (`ref` = the Stripe id). Monthly plans get their
 credits from each paid invoice; yearly plans pay once and the server adds each month's credits itself (`sweepMemberships`, hourly).
 Prices and credit amounts are `PLANS` at the top of `server/index.js`.
@@ -239,7 +228,7 @@ The thresholds are in `src/logic.js` (`TUNE`), commented.
 
 **Accounts.** Sign in with Google, Discord or X; change name; delete account; Billing and plan (manage plan and payment methods open Stripe's secure portal).
 
-**Welcome credits are one time only.** When the 50 credits are given, one-way hashes of the email (Gmail dots, `+tags` and googlemail removed), the Google/Discord account, the computer (random id *and* a hardware fingerprint that survives reinstalling the app) and the network address are remembered. **Deleting an account removes the user and their data but not those hashes**, so signing up again with the same email or social account, or on the same computer, gets no second gift. Disposable inboxes are refused, and there is a per-network limit. The hashes can't be turned back into an email or a device.
+**Welcome credits are one time only.** When the 50 credits are given, one-way hashes of the email (Gmail dots, `+tags` and googlemail removed), the Google/Discord/X account, the computer (random id *and* a hardware fingerprint that survives reinstalling the app) and the network address are remembered. **Deleting an account removes the user and their data but not those hashes**, so signing up again with the same email or social account, or on the same computer, gets no second gift. Disposable inboxes are refused, and there is a per-network limit. The hashes can't be turned back into an email or a device.
 
 ## Server
 
@@ -251,7 +240,7 @@ node server/index.js make-admin you@email.com
 
 Host it somewhere with HTTPS and a persistent disk (the data lives in `server/data.json`; back it up). Set `TRUST_PROXY=1` behind a proxy, and `PUBLIC_URL` to its public address. In the app: Settings, Server, enter that address (or change the default in `src/app.js`).
 
-**Social sign-in setup.** For each provider create an app and register the redirect URL `PUBLIC_URL/auth/oauth/callback/<google|discord>`:
+**Social sign-in setup.** For each provider create an app and register the redirect URL `PUBLIC_URL/auth/oauth/callback/<google|discord|twitter>`:
 - Google: Cloud Console, APIs and services, Credentials, OAuth client ID (Web application). Scopes: openid, email, profile.
 - Discord: Developer Portal, OAuth2. Scopes: identify, email.
 - X: Developer Portal, your app, User authentication settings, OAuth 2.0 (type: Web App / confidential client). X does not share email, so X accounts have no email.
@@ -260,17 +249,17 @@ A button stays disabled in the app until that provider's keys are set on the ser
 
 **Billing.** Memberships need `STRIPE_SECRET_KEY` + `STRIPE_WEBHOOK_SECRET` (see 2.6.0 above and `.env.example`). "Manage plan" and "Payment methods" open Stripe's Customer portal (switch it on in Stripe: Settings, Billing, Customer portal); that is where a member cancels or changes the card.
 
-**Set `SERVER_SECRET`.** The server prints a warning if it is missing.
+**Set `UNLIMITED_CODE` and `SERVER_SECRET`.** The old build shipped a default unlimited code inside `server/index.js`. It still works if you don't set one (so nothing breaks), but the server prints a warning.
 
 ## Honest limits
 
-- No system can fully stop someone who makes a *new* email, uses a *new* computer and a *new* network every time. This blocks the easy and common routes (re-registering the same email or Gmail alias, same social account, same computer, reinstalling, one network). To make it much harder, set `BONUS_OAUTH_ONLY=1`: only Google/Discord accounts then get the welcome credits.
+- No system can fully stop someone who makes a *new* email, uses a *new* computer and a *new* network every time. This blocks the easy and common routes (re-registering the same email or Gmail alias, same social account, same computer, reinstalling, one network). To make it much harder, set `BONUS_OAUTH_ONLY=1`: only Google/Discord/X accounts then get the welcome credits.
 - Two people sharing one computer can only claim the welcome credits once between them.
-- The Google/Discord code is tested against a fake provider (full flow state and one-time-use checks), not against the real ones, because that needs your keys. Check each provider once.
+- The Google/Discord/X code is tested against a fake provider (full flow, PKCE for X, state and one-time-use checks), not against the real ones, because that needs your keys. Check each provider once.
 - Face and people recognition was tested with synthetic data and a stand-in for MediaPipe, not hours of real stream footage. If one person still appears twice, press "Merge"; if two people merge, press "Split"; or adjust `TUNE` in `src/logic.js`. The eye, blur and angle limits are in `GATE` in `src/analyze.js`.
 - The final cut can only be as sharp as the source video the site serves; a 720p-only VOD stays 720p.
 - The new scan (more sightings, bigger budgets, faster pipeline) is tested with synthetic data and the stand-in for the app window, not on hours of real stream footage. If a scan feels too slow, lower the budgets in `PLAN`; if you still want more frames, raise them or `TUNE.relaxScore`.
 
 ## Tests
 
-`npm test` runs: people grouping and duplicate logic (synthetic faces), the account server end to end (sign-up, welcome-credit farming attempts, delete and re-register, Google/Discord against a fake provider, refunds, admin), and the main process against real ffmpeg (sweep, zoom, full-quality cut, byte-exact download, Upscale button against a stand-in service, file-protocol lockdown). `python3 tests/ui.test.py` (needs Playwright) drives the real interface in Chromium with a stand-in for Electron.
+`npm test` runs: people grouping and duplicate logic (synthetic faces), the account server end to end (sign-up, welcome-credit farming attempts, delete and re-register, Google/Discord/X against a fake provider, refunds, admin), and the main process against real ffmpeg (sweep, zoom, full-quality cut, byte-exact download, Upscale button against a stand-in service, file-protocol lockdown). `python3 tests/ui.test.py` (needs Playwright) drives the real interface in Chromium with a stand-in for Electron.
