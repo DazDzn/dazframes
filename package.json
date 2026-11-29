@@ -1,7 +1,7 @@
 {
   "name": "dazframes",
   "productName": "DazFrames",
-  "version": "2.6.4",
+  "version": "3.0.0",
   "description": "Find the best streamer frames for thumbnails",
   "main": "main.js",
   "scripts": {
@@ -57,7 +57,7 @@
     "directories": {
       "output": "release"
     },
-    "artifactName": "DazFrames-Setup-${version}-${os}-${arch}.${ext}",
+   "artifactName": "DazFrames-Setup-${os}.${ext}",
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
