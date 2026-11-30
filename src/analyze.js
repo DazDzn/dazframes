@@ -10,6 +10,7 @@ import { clamp } from './logic.js';
 // ---------------------------------------------------------------------------------------------------------------------
 // QUALITY GATES (hard rules). Tune here.
 // ---------------------------------------------------------------------------------------------------------------------
+const yieldTick = (() => { const ch = new MessageChannel(), q = []; ch.port1.onmessage = () => q.shift()?.(); return () => new Promise(r => { q.push(r); ch.port2.postMessage(0); }); })();
 export const GATE = {
   blink: 0.62,        // eyeBlink blendshape above this AND a narrow eye (earBlink) = eyes closed. Screaming and squinting eyes stay allowed
   ear: 0.10,          // eye aspect ratio (height / width of the eye) below this = eyes shut for sure. Wide open is about 0.28-0.35
@@ -254,7 +255,7 @@ export async function findCam(count, getFrame, onStep) {
     groups = tally(hits);
     onStep?.(k + 1, count);
     if (seen >= 5 && groups[0] && groups[0].n >= 5 && groups[0].n / seen >= .8) break;       // clear answer: stop early
-    await new Promise(r => setTimeout(r));          // let the window repaint between frames
+    await yieldTick();          // let the window repaint between frames
   }
   const best = groups[0], need = Math.max(3, Math.ceil(seen * .5));
   if (!best || best.n < 2) return { region: null, full: false, ok: false, n: best ? best.n : 0, of: seen };

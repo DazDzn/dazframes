@@ -244,7 +244,7 @@
     <!-- ---------- admin ---------- -->
     <section id="v-admin" class="view hidden">
       <div class="ph row"><div><h2 class="page">Accounts</h2></div><input id="user-q" placeholder="Search by email or name"></div>
-      <div class="card tbl"><table><thead><tr><th>Account</th><th>Credits</th><th>Scans</th><th>Paid</th><th>Joined</th></tr></thead><tbody id="users"></tbody></table></div>
+      <div class="card tbl"><table><thead><tr><th>Account</th><th>Credits</th><th>Scans</th><th>Paid</th><th>Version</th><th>Joined</th></tr></thead><tbody id="users"></tbody></table></div>
       <aside id="panel" class="panel"></aside>
     </section>
 
@@ -342,6 +342,13 @@
     <label class="fld hidden" id="del-pw-row"><span>Your password</span><input id="del-pw" type="password" autocomplete="current-password"></label>
     <label class="fld"><span>Type DELETE to confirm</span><input id="del-confirm" placeholder="DELETE" autocomplete="off" spellcheck="false"></label>
     <div class="row2 end"><button id="del-cancel" class="btn ghost sm" type="button">Keep my account</button><button id="del-go" class="btn bad sm" type="button" disabled>Delete forever</button></div>
+  </div>
+</div>
+<div id="upddlg" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="upd-h">
+  <div class="modal-card">
+    <h3 id="upd-h">New update ready</h3>
+    <p class="muted" id="upd-msg">A new version of DazFrames has been downloaded.</p>
+    <div class="row2 end"><button id="upd-later" class="btn ghost sm" type="button">Update later</button><button id="upd-now" class="btn sm" type="button">Update now</button></div>
   </div>
 </div>
 <div id="toast" role="status"></div>

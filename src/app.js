@@ -116,7 +116,10 @@ function setUser(u) {
   if (S.view === 'account') fillAccount();
 }
 const refreshMe = async () => { try { setUser((await api('/me')).user); } catch (e) { if (e.status === 401 || e.banned) logout(true); } };
-function enter() { $('#auth').classList.add('hidden'); $('#shell').classList.remove('hidden'); go('scan'); }
+// tell the server which app version this account is on (the admin Accounts page shows it); failures are ignored
+const reportVersion = () => { if (S.token && fg.version) api('/me/app', { method: 'POST', body: { version: fg.version } }).catch(() => { }); };
+let lastVerPing = 0;
+function enter() { $('#auth').classList.add('hidden'); $('#shell').classList.remove('hidden'); go('scan'); lastVerPing = Date.now(); reportVersion(); }
 function logout(expired) {
   if (!expired && S.token) fetch(S.api + '/auth/logout', { method: 'POST', headers: { authorization: 'Bearer ' + S.token, 'content-type': 'application/json' }, body: '{}' }).catch(() => { });
   if (S.scan) { S.scan.cancelled = true; fg.cancel(S.scan.id); S.scan.pickResolve?.(null); }
@@ -146,7 +149,7 @@ function go(v) {
 $$('#nav button').forEach(b => b.onclick = () => go(b.dataset.view));
 $('#me').onclick = () => go('account');
 $('#home-logo').onclick = e => { e.preventDefault(); e.stopPropagation(); go('scan'); $('main').scrollTo({ top: 0, behavior: 'smooth' }); };
-addEventListener('focus', () => { if (S.token && S.user) { refreshMe(); if (S.view === 'credits') loadBilling(); } });
+addEventListener('focus', () => { if (S.token && S.user && Date.now() - lastVerPing > 36e5) { lastVerPing = Date.now(); reportVersion(); } if (S.token && S.user) { refreshMe(); if (S.view === 'credits') loadBilling(); } });
 
 // ====================================================================================================================
 // Billing and plan
@@ -328,7 +331,8 @@ async function loadFlags() {
 }
 function drawUsers() {
   const q = $('#user-q').value.trim().toLowerCase();
-  $('#users').innerHTML = users.filter(u => !q || (u.email || '').toLowerCase().includes(q) || (u.name || '').toLowerCase().includes(q)).map(u => `<tr data-id="${u.id}"><td><b>${esc(u.name || '—')}</b>${u.banned ? '<span class="badge-ban">Banned</span>' : ''}<br><small>${esc(u.email || (u.providers || []).join(', '))}${u.role === 'admin' ? ' · admin' : ''}</small></td><td>${u.unlimited ? '∞' : u.credits}</td><td>${u.scans}</td><td>${money(u.paid)}</td><td>${when(u.createdAt)}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">No accounts</td></tr>';
+  const newest = users.map(u => u.appVersion).filter(Boolean).sort(verCmp).pop() || '';
+  $('#users').innerHTML = users.filter(u => !q || (u.email || '').toLowerCase().includes(q) || (u.name || '').toLowerCase().includes(q)).map(u => `<tr data-id="${u.id}"><td><b>${esc(u.name || '—')}</b>${u.banned ? '<span class="badge-ban">Banned</span>' : ''}<br><small>${esc(u.email || (u.providers || []).join(', '))}${u.role === 'admin' ? ' · admin' : ''}</small></td><td>${u.unlimited ? '∞' : u.credits}</td><td>${u.scans}</td><td>${money(u.paid)}</td><td>${verCell(u, newest)}</td><td>${when(u.createdAt)}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">No accounts</td></tr>';
   $$('#users tr[data-id]').forEach(tr => tr.onclick = () => openUser(tr.dataset.id));
 }
 $('#user-q').oninput = drawUsers;
@@ -341,10 +345,13 @@ $('#hist-clear').onclick = async () => {
   } catch (e) { toast(e.message, true); }
 };
 
+// app versions like "3.0.10": compared number by number. An account on an older version than the newest one seen is shown in orange.
+const verCmp = (x, y) => { const p = String(x).split('.').map(n => parseInt(n) || 0), q = String(y).split('.').map(n => parseInt(n) || 0); for (let i = 0; i < Math.max(p.length, q.length); i++) { const d = (p[i] || 0) - (q[i] || 0); if (d) return d; } return 0; };
+const verCell = (u, newest) => u.appVersion ? `<span${newest && verCmp(u.appVersion, newest) < 0 ? ' style="color:#ffb454;font-weight:600"' : ''}>${esc(u.appVersion)}</span><br><small>${u.appSeen ? when(u.appSeen) : ''}</small>` : '<span class="muted">—</span>';
 async function openUser(id) {
   try {
     const j = await api('/admin/users/' + id), u = j.user, p = $('#panel');
-    p.innerHTML = `<button class="btn ghost sm" id="pn-x">Close</button><h3 style="margin-top:18px">${esc(u.name || u.email)}${u.banned ? '<span class="badge-ban">Banned</span>' : ''}</h3><p class="muted">${esc(u.email || (u.providers || []).join(', '))}<br>Joined ${when(u.createdAt)}</p>
+    p.innerHTML = `<button class="btn ghost sm" id="pn-x">Close</button><h3 style="margin-top:18px">${esc(u.name || u.email)}${u.banned ? '<span class="badge-ban">Banned</span>' : ''}</h3><p class="muted">${esc(u.email || (u.providers || []).join(', '))}<br>Joined ${when(u.createdAt)}<br>App version: ${u.appVersion ? esc(u.appVersion) + (u.appSeen ? ' (seen ' + when(u.appSeen) + ')' : '') : 'not seen yet'}</p>
       <div class="big">${u.unlimited ? '∞' : u.credits} <small>credits</small></div>
       <div class="row2"><input id="pn-n" type="number" placeholder="Credits (− removes)"><input id="pn-usd" type="number" step="0.01" placeholder="Paid $"></div><div class="row2"><input id="pn-note" placeholder="Note" style="flex:1"><button class="btn sm" id="pn-add">Apply</button></div>
       <h3 class="sec">Access</h3>
@@ -431,8 +438,8 @@ async function runStage(sc, tag, params, expected, label, p0, p1, scoreOpts) {
     const buf = [];
     for (;;) {
       if (sc.cancelled) return;
-      while (buf.length < 8 && st.queue.length) { const f = st.queue.shift(); buf.push({ f, p: A.load(fileURL(f.rel)).catch(() => null) }); }
-      if (!buf.length) { if (st.sampled && !st.queue.length) return; await sleep(20); continue; }
+      while (buf.length < 12 && st.queue.length) { const f = st.queue.shift(); buf.push({ f, p: A.load(fileURL(f.rel)).catch(() => null) }); }
+      if (!buf.length) { if (st.sampled && !st.queue.length) return; await sleep(8); continue; }
       const { f, p } = buf.shift(), bmp = await p;
       st.done++; sc.analyzed++; sc.beat = Date.now();
       if (bmp) {
@@ -674,6 +681,7 @@ async function saveHistory(sc, picks, url) {
     if (!S.user?.id || !picks.length) return;
     await fg.histSave({ uid: S.user.id, id: sc.id, title: $('#st-title').textContent, channel: sc.info?.channel || '', url, live: sc.live, items: picks.map(f => ({ rel: f.hq, t: f.t, score: f.score, expr: f.expr, sharp: f.sharp, bad: f.bad || '' })) });
     if (S.view === 'history') loadHistory();
+    if (!sc.live) fg.histAddFull({ uid: S.user.id, id: sc.id }).catch(() => { });      // in the background: the full pictures for History's "Full frame" button
   } catch (e) { console.warn('history', e); }
 }
 let hist = [], histOpen = null;
@@ -864,7 +872,7 @@ async function runScan(sc, url, rg, fail) {
     if (zw.ranges.length) {
       const before = sc.cands.length;
       phase('Looking closer at every moment they are on camera', .52);
-      const z = await runStage(sc, 'z', { ranges: zw.ranges, step: zs, key: false, maxH: 1080, width: zoomW, crop: sc.cam, workers: 32 }, zw.samples, 'Looking closer', .52, .7, { regionH, emb: 'gate' });
+      const z = await runStage(sc, 'z', { ranges: zw.ranges, step: zs, key: false, maxH: 1080, width: zoomW, crop: sc.cam, workers: 40 }, zw.samples, 'Looking closer', .52, .7, { regionH, emb: 'gate' });
       if (sc.cancelled || z.error === 'Cancelled') return abort();
       L.assign(sc.cands.slice(before), chosenPeople);
     }
@@ -872,7 +880,7 @@ async function runScan(sc, url, rg, fail) {
     if (pw.ranges.length) {
       const before = sc.cands.length;
       phase('Polishing the good frames', .7);
-      const m = await runStage(sc, 'm', { ranges: pw.ranges, step: P.polishStep, key: false, maxH: 1080, width: zoomW, crop: sc.cam, workers: 32 }, pw.samples, 'Polishing', .7, .8, { regionH, emb: 'gate' });
+      const m = await runStage(sc, 'm', { ranges: pw.ranges, step: P.polishStep, key: false, maxH: 1080, width: zoomW, crop: sc.cam, workers: 40 }, pw.samples, 'Polishing', .7, .8, { regionH, emb: 'gate' });
       if (sc.cancelled || m.error === 'Cancelled') return abort();
       L.assign(sc.cands.slice(before), chosenPeople);
     }
@@ -950,7 +958,7 @@ $('#yt-update').onclick = async () => {
 let lbF = null;
 // The viewer opens on the head crop (what the grid shows). "Full frame" cuts the whole picture at that moment, once, then toggles back and forth.
 const lbSrc = () => lbF.mode === 'full' && lbF.full ? lbF.full : lbF.f.hq;
-const canFull = f => !!S.scan?.id && !S.scan.live && S.scan.picks?.includes(f) && !f.hq.startsWith('__hist__/');
+const canFull = f => !!f.fullHq || (!!S.scan?.id && !S.scan.live && S.scan.picks?.includes(f) && !f.hq.startsWith('__hist__/'));
 function lbShow() {
   const f = lbF.f, full = lbF.mode === 'full' && lbF.full;
   $('#lb-img').src = fileURL(lbSrc());
@@ -960,7 +968,7 @@ function lbShow() {
   b.querySelector('.lbl').textContent = lbF.busy ? 'Cutting full frame…' : full ? 'Back to face' : 'Full frame';
   paintDl();
 }
-function openLb(f) { lbF = { f, mode: 'face', full: null, busy: false }; lbShow(); $('#lb').classList.remove('hidden'); }
+function openLb(f) { lbF = { f, mode: 'face', full: f.fullHq || null, busy: false }; lbShow(); $('#lb').classList.remove('hidden'); }
 const closeLb = () => { $('#lb').classList.add('hidden'); lbF = null; };
 $('#lb-close').onclick = closeLb; $('#lb').onclick = e => e.target.id === 'lb' && closeLb();
 $('#lb-copy').onclick = async () => { await fg.copy(lbSrc()); toast(lbF.mode === 'full' ? 'Full frame copied' : 'Frame copied'); };
@@ -1048,14 +1056,23 @@ function showUpdate(s) {
   const on = s.status === 'downloading' || s.status === 'ready';
   b.classList.toggle('hidden', !on); b.classList.toggle('busy', s.status === 'downloading');
   $('#upd-t').textContent = s.status === 'ready' ? `Restart to update to ${s.version}` : `Downloading update ${s.version || ''}…`;
-  if (s.status === 'ready' && !showUpdate.told) { showUpdate.told = true; toast(`DazFrames ${s.version} is ready. Press “Restart to update” in the sidebar.`); }
+  // the first time a new version is ready, ask on screen: update now, or later (the sidebar button stays, and it installs by itself when the app is closed)
+  if (s.status === 'ready' && showUpdate.told !== s.version) {
+    showUpdate.told = s.version;
+    $('#upd-h').textContent = `DazFrames ${s.version || ''} is ready`.replace('  ', ' ');
+    $('#upd-msg').textContent = 'A new update has been downloaded. Update now to restart into the new version, or update later and use the Restart to update button in the sidebar whenever you are ready.';
+    $('#upddlg').classList.remove('hidden');
+  }
+}
+async function installUpdate() {
+  if (!$('#stop').classList.contains('hidden') && !confirm('A scan is running. Restarting now stops it. Restart anyway?')) return;
+  await fg.updInstall();
 }
 if (fg.updGet) {
   fg.updGet().then(showUpdate).catch(() => { }); fg.onUpdate(showUpdate);
-  $('#upd').onclick = async () => {
-    if (!$('#stop').classList.contains('hidden') && !confirm('A scan is running. Restarting now stops it. Restart anyway?')) return;
-    await fg.updInstall();
-  };
+  $('#upd').onclick = installUpdate;
+  $('#upd-now').onclick = () => { $('#upddlg').classList.add('hidden'); installUpdate(); };
+  $('#upd-later').onclick = () => { $('#upddlg').classList.add('hidden'); toast('OK. Press “Restart to update” in the sidebar whenever you are ready.'); };
 }
 
 $('#promo-code').onclick = async () => { try { await navigator.clipboard.writeText($('#promo-c').textContent); toast('Code copied'); } catch { toast($('#promo-c').textContent); } };
