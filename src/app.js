@@ -643,9 +643,9 @@ function paintDl() {
   $$('.saveall').forEach(all => { all.disabled = allText != null; all.querySelector('.lbl').textContent = allText ?? 'Download all'; });
 }
 const setDl = (rel, t) => { t == null ? dlText.delete(rel) : dlText.set(rel, t); paintDl(); };
-async function downloadOne(f, i) {
+async function downloadOne(f, i, tag) {
   if (dlText.has(f.hq) || allText != null) return;
-  const to = await fg.pickSave(nameOf(f, i)); if (!to) return;
+  const nm = nameOf(f, i), to = await fg.pickSave(tag ? nm.replace(/(\.\w+)$/, '-' + tag + '$1') : nm); if (!to) return;
   setDl(f.hq, 'Saving…');
   const r = await fg.download({ rel: f.hq, to });
   if (r.error) { setDl(f.hq, null); return toast(r.error, true); }
@@ -948,18 +948,33 @@ $('#yt-update').onclick = async () => {
 // Lightbox, link chips, scan range
 // ====================================================================================================================
 let lbF = null;
-const lbSrc = () => lbF.f.hq;
+// The viewer opens on the head crop (what the grid shows). "Full frame" cuts the whole picture at that moment, once, then toggles back and forth.
+const lbSrc = () => lbF.mode === 'full' && lbF.full ? lbF.full : lbF.f.hq;
+const canFull = f => !!S.scan?.id && !S.scan.live && S.scan.picks?.includes(f) && !f.hq.startsWith('__hist__/');
 function lbShow() {
-  const f = lbF.f; $('#lb-img').src = fileURL(lbSrc());
-  $('#lb-save').dataset.rel = f.hq;
-  $('#lb-info').textContent = `${f.bad ? (L.BAD_LABEL[f.bad] || 'Weak') + ' · ' : ''}Score ${f.score} · expression ${f.expr}% · sharpness ${f.sharp}% · ${fmtT(f.t)}`;
+  const f = lbF.f, full = lbF.mode === 'full' && lbF.full;
+  $('#lb-img').src = fileURL(lbSrc());
+  $('#lb-save').dataset.rel = lbSrc();
+  $('#lb-info').textContent = `${f.bad ? (L.BAD_LABEL[f.bad] || 'Weak') + ' · ' : ''}Score ${f.score} · expression ${f.expr}% · sharpness ${f.sharp}% · ${fmtT(f.t)}${full ? ' · full frame' : ''}`;
+  const b = $('#lb-full'); b.classList.toggle('hidden', !canFull(f)); b.disabled = !!lbF.busy;
+  b.querySelector('.lbl').textContent = lbF.busy ? 'Cutting full frame…' : full ? 'Back to face' : 'Full frame';
   paintDl();
 }
-function openLb(f) { lbF = { f }; lbShow(); $('#lb').classList.remove('hidden'); }
+function openLb(f) { lbF = { f, mode: 'face', full: null, busy: false }; lbShow(); $('#lb').classList.remove('hidden'); }
 const closeLb = () => { $('#lb').classList.add('hidden'); lbF = null; };
 $('#lb-close').onclick = closeLb; $('#lb').onclick = e => e.target.id === 'lb' && closeLb();
-$('#lb-copy').onclick = async () => { await fg.copy(lbSrc()); toast('Frame copied'); };
-$('#lb-save').onclick = () => downloadOne(lbF.f, (S.scan?.picks || histOpen?.frames || []).indexOf(lbF.f));
+$('#lb-copy').onclick = async () => { await fg.copy(lbSrc()); toast(lbF.mode === 'full' ? 'Full frame copied' : 'Frame copied'); };
+$('#lb-save').onclick = () => { const full = lbF.mode === 'full' && lbF.full; downloadOne(full ? { ...lbF.f, hq: lbF.full } : lbF.f, (S.scan?.picks || histOpen?.frames || []).indexOf(lbF.f), full ? 'full' : '');  };
+$('#lb-full').onclick = async () => {
+  const st = lbF; if (!st || st.busy) return;
+  if (st.mode === 'full') { st.mode = 'face'; return lbShow(); }
+  if (st.full) { st.mode = 'full'; return lbShow(); }
+  st.busy = true; lbShow();
+  let r; try { r = await fg.full({ id: S.scan.id, t: st.f.t }); } catch (e) { r = { error: e.message }; }
+  st.busy = false;
+  if (r?.rel) st.full = r.rel, st.mode = 'full'; else toast(r?.error || 'Could not get the full frame.', true);
+  if (lbF === st) lbShow();       // the viewer may have been closed or moved to another frame while it was cutting
+};
 addEventListener('keydown', e => { if (e.key === 'Escape') { closeLb(); delClose(); $('#panel').classList.remove('on'); } });
 $('#url').addEventListener('input', () => {
   const v = $('#url').value.toLowerCase();
