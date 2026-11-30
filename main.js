@@ -483,7 +483,30 @@ async function liveState(url, info, job) {
 }
 
 // ---------- ffmpeg runner: keeps stderr (so failures are visible) and reports the exit code ----------
-function runFF(args, job, onLine, timeoutMs = 0) {
+// ---------- global ffmpeg limiter ----------
+// Every ffmpeg start goes through here, so the whole app never has more than a fixed "weight" of them alive at once, no matter how many
+// stages or chunks ask. (Before this, a scan could start 80 at the same time: each one holds 100-500 MB, which filled the RAM and pinned the disk.)
+// The budget also shrinks by itself when the computer is low on free memory, so a scan slows down instead of pushing the PC into swapping.
+// weight: 1 = a small single-frame seek, 2 = a full-quality cut, 3 = a long decoding run.
+const FF = { used: 0, q: [] };
+const ffBudget = () => Math.max(4, Math.min(CPU * 2, 20, Math.floor(os.freemem() * 0.4 / (110 * 2 ** 20))));
+function ffPump() {
+  while (FF.q.length) {
+    const n = FF.q[0];
+    if (FF.used > 0 && FF.used + n.w > ffBudget()) break;
+    FF.q.shift(); FF.used += n.w; n.go();
+  }
+}
+const ffAcquire = w => new Promise(go => { FF.q.push({ w, go }); ffPump(); });
+const ffRelease = w => { FF.used = Math.max(0, FF.used - w); ffPump(); };
+setInterval(ffPump, 2000).unref();       // free memory changes on its own, so a waiting run is re-checked even when nothing finished
+
+async function runFF(args, job, onLine, timeoutMs = 0, weight = 1) {
+  await ffAcquire(weight);
+  if (job?.cancelled) { ffRelease(weight); return { code: -1, err: 'cancelled' }; }
+  try { return await runFFNow(args, job, onLine, timeoutMs); } finally { ffRelease(weight); }
+}
+function runFFNow(args, job, onLine, timeoutMs = 0) {
   return new Promise(res => {
     const p = spawn(FFMPEG, args, { stdio: ['ignore', 'ignore', 'pipe'] });
     job?.procs.add(p);
@@ -556,10 +579,10 @@ ipcMain.handle('scan:grab', async (e, { id, times, maxH = 1080 }) => {
   const job = jobs.get(id); if (!job?.info) return { error: 'No scan open' };
   try { await authorizedScan(id); } catch (err) { return { error: err.message }; }
   const src = srcFor(job, maxH, true), out = [];
-  await pool(6, times.length, async k => {
+  await pool(4, times.length, async k => {
     if (job.cancelled) return;
     const rel = `${id}/probe_${k}.jpg`, f = safe(rel);
-    await runFF([...BASE, '-loglevel', 'error', ...hdr(src), ...net(src, job), ...(job.live ? [] : ['-ss', String(times[k])]), ...recIn(job, src), '-i', src.url, '-an', '-sn', '-frames:v', '1', '-vf', "scale='min(iw,1920)':-2", '-q:v', '2', '-y', f], job);
+    await runFF([...BASE, '-loglevel', 'error', ...hdr(src), ...net(src, job), ...(job.live ? [] : ['-ss', String(times[k])]), ...recIn(job, src), '-i', src.url, '-an', '-sn', '-frames:v', '1', '-vf', "scale='min(iw,1920)':-2", '-q:v', '2', '-y', f], job, null, 0, 2);
     if (hasFile(f)) out.push({ rel, t: times[k] });
   });
   return { ok: true, frames: out };
@@ -579,7 +602,7 @@ ipcMain.handle('scan:sample', async (e, { id, ranges, step, maxH = 720, width = 
   const span = ranges.reduce((a, r) => a + Math.max(0, r.t1 - r.t0), 0);
   // network-bound (each chunk just waits on its own HTTP fetch), so more at once is free speed up to a point — raised
   // from the old 16-cap, which left most machines (anything with 8+ cores) idle instead of downloading.
-  let limit = live ? 1 : (workers || Math.min(32, Math.max(8, CPU * 3)));
+  let limit = live ? 1 : Math.min(workers || 99, Math.max(4, Math.min(12, CPU)));      // the global limiter above is the real cap; this only stops hundreds of queued runs
   const chunk = live ? span : Math.min(600, Math.max(step * 8, Math.ceil(span / (limit * 3) / step) * step));
   const tasks = []; let ti = 0;
   for (const r of ranges) for (let s = r.t0; s < r.t1 - 0.01; s += chunk) tasks.push({ start: s, end: Math.min(r.t1, s + chunk), n: ti++ });
@@ -600,7 +623,7 @@ ipcMain.handle('scan:sample', async (e, { id, ranges, step, maxH = 720, width = 
       if (len <= 0.05) break;
       let pend = null, lastT = null;
       const emit = f => { outBuf.push(f); lastT = f.t; };
-      const r = await runFF([...BASE, '-loglevel', 'info', ...hdr(src), ...net(src, job), '-threads', '2', ...(key ? ['-skip_frame', 'nokey'] : []),
+      const r = await runFF([...BASE, '-loglevel', 'info', ...hdr(src), ...net(src, job), '-threads', '1', ...(key ? ['-skip_frame', 'nokey'] : []),
         ...(live ? [] : ['-ss', String(task.start)]), '-t', String(len), ...recIn(job, src), '-i', src.url, '-an', '-sn', '-vf', filters, '-fps_mode', 'passthrough', ...(ext === 'jpg' ? ['-q:v', best ? '1' : '4'] : []), '-y', path.join(job.dir, `${prefix}_%05d.${ext}`)],
       job, line => {
         const m = /\bn:\s*(\d+)\s.*pts_time:\s*(-?[\d.]+)/.exec(line);
@@ -608,7 +631,7 @@ ipcMain.handle('scan:sample', async (e, { id, ranges, step, maxH = 720, width = 
         if (pend) emit(pend);                       // the previous frame is fully written once the next one starts
         pend = { rel: `${id}/${prefix}_${String(+m[1] + 1).padStart(5, '0')}.${ext}`, t: (live ? 0 : task.start) + Math.max(0, +m[2]) };
         return true;
-      }, Math.max(45000, len * 6000));   // a stuck segment no longer freezes the whole stage forever: it is killed and retried like any other failure
+      }, Math.max(45000, len * 6000), 3);   // a stuck segment no longer freezes the whole stage forever: it is killed and retried like any other failure
       if (pend && hasFile(safe(pend.rel))) emit(pend);
       if (job.cancelled) return;
       if (r.code === 0) return;
@@ -657,7 +680,7 @@ ipcMain.handle('scan:points', async (e, { id, times, maxH = 720, width = 0, crop
   const c = crop && { x: nrm(crop.x), y: nrm(crop.y), w: nrm(crop.w), h: nrm(crop.h) };
   const vf = cropScale(c, width);
   // same network-bound reasoning as scan:sample, just with smaller/cheaper fetches (one frame each), so it can take even more concurrency.
-  let limit = workers || Math.min(80, Math.max(32, CPU * 6)), active = 0, next = 0, done = 0, got = 0, failures = 0, lastErr = '';
+  let limit = Math.min(workers || 99, Math.max(8, Math.min(24, CPU * 2))), active = 0, next = 0, done = 0, got = 0, failures = 0, lastErr = '';
   let outBuf = [];
   const flush = () => { if (outBuf.length) { got += outBuf.length; send({ type: 'frames', frames: outBuf, sent: got, p: done / Math.max(1, times.length) }); outBuf = []; } };
   const timer = setInterval(flush, 200);
@@ -666,13 +689,13 @@ ipcMain.handle('scan:points', async (e, { id, times, maxH = 720, width = 0, crop
     const t = times[k], rel = `${id}/${tag}${k}.jpg`, f = safe(rel);
     for (let attempt = 0; attempt < 3 && !job.cancelled; attempt++) {
       const r = await runFF([...BASE, '-loglevel', 'error', ...hdr(src), ...net(src, job), ...PROBE, '-threads', '1',
-        '-ss', String(t), ...recIn(job, src), '-i', src.url, '-an', '-sn', '-frames:v', '1', ...(vf ? ['-vf', vf] : []), '-q:v', '3', '-y', f], job, null, 45000);
+        '-ss', String(t), ...recIn(job, src), '-i', src.url, '-an', '-sn', '-frames:v', '1', ...(vf ? ['-vf', vf] : []), '-q:v', '3', '-y', f], job, null, 45000, 1);
       if (hasFile(f)) { outBuf.push({ rel, t }); return true; }
       if (job.cancelled) return false;
       if (/reconnect/i.test(r.err) && !job.noReconnect) { job.noReconnect = true; continue; }
       if (r.code === 0) return false;                         // read fine but no frame there (past the end): not an error
       lastErr = r.err || ('ffmpeg exited with code ' + r.code);
-      limit = Math.max(10, limit - 4);                        // connection trouble: ease off a little, then retry
+      limit = Math.max(4, limit - 2);                        // connection trouble: ease off a little, then retry
       await new Promise(rs => setTimeout(rs, 600 * (attempt + 1)));
     }
     failures++; return false;
@@ -731,7 +754,7 @@ async function hqGrab(j, id, it) {
   // as a safety net for a genuine slow network blip rather than a dead one. Same frames get through, just without the long waits.
   for (const hq of bestList(j)) {
     for (let a = 0; a < 2 && !hasFile(f) && !j.cancelled; a++)
-      await runFF([...BASE, '-loglevel', 'error', ...hdr(hq), ...net(hq, j), ...PROBE, '-ss', String(t), ...recIn(j, hq), '-i', hq.url, '-an', '-sn', '-frames:v', '1', '-vf', cropVf(box), ...PNG_OUT, '-y', f], j, null, a === 0 ? 15000 : 45000);
+      await runFF([...BASE, '-loglevel', 'error', ...hdr(hq), ...net(hq, j), ...PROBE, '-threads', '1', '-ss', String(t), ...recIn(j, hq), '-i', hq.url, '-an', '-sn', '-frames:v', '1', '-vf', cropVf(box), ...PNG_OUT, '-y', f], j, null, a === 0 ? 15000 : 45000, 2);
     if (hasFile(f) || j.cancelled) break;
   }
   return hasFile(f) ? rel : null;
@@ -744,7 +767,7 @@ ipcMain.handle('frame:hq', async (e, { id, items }) => {
   let done = 0;
   // the final verify/polish cut is almost entirely waiting on network + ffmpeg, not CPU, so it can run noticeably more of these
   // at once than a CPU-bound pass could — same per-frame check as before, just more of them in flight together.
-  await pool(Math.min(48, Math.max(20, Math.round(CPU * 5))), items.length, async k => {
+  await pool(Math.min(16, Math.max(6, CPU)), items.length, async k => {
     if (j.cancelled) return;
     let rel = null; try { rel = await hqGrab(j, id, items[k]); } catch { }
     done++; send({ key: items[k].key, rel, done, total: items.length });
@@ -762,7 +785,7 @@ async function fullGrab(j, id, t) {
   if (hasFile(f)) return rel;
   for (const hq of bestList(j)) {
     for (let a = 0; a < 2 && !hasFile(f) && !j.cancelled; a++)
-      await runFF([...BASE, '-loglevel', 'error', ...hdr(hq), ...net(hq, j), ...PROBE, '-ss', String(t), ...recIn(j, hq), '-i', hq.url, '-an', '-sn', '-frames:v', '1', ...PNG_OUT, '-y', f], j, null, a === 0 ? 20000 : 60000);
+      await runFF([...BASE, '-loglevel', 'error', ...hdr(hq), ...net(hq, j), ...PROBE, '-threads', '1', '-ss', String(t), ...recIn(j, hq), '-i', hq.url, '-an', '-sn', '-frames:v', '1', ...PNG_OUT, '-y', f], j, null, a === 0 ? 20000 : 60000, 2);
     if (hasFile(f) || j.cancelled) break;
   }
   return hasFile(f) ? rel : null;
