@@ -784,7 +784,7 @@ $('#go').onclick = async () => {
 };
 
 async function runScan(sc, url, rg, fail) {
-  const P = PLAN[OPT.depth], abort = () => sc.cancelled ? fail('Scan cancelled. Credits refunded.') : null;
+  const P0 = PLAN[OPT.depth], abort = () => sc.cancelled ? fail('Scan cancelled. Credits refunded.') : null;
   let area = OPT.area;
 
   // 1. open the link
@@ -801,6 +801,11 @@ async function runScan(sc, url, rg, fail) {
     if (to - from < 2) return fail('The end time has to be after the start time. Credits refunded.');
   }
   const span = to - from; sc.from = from; sc.dur = span;
+  // Work scales with video length: the refinement passes and the full-quality check used to spend the same big budget on a 10 minute clip
+  // as on a 6 hour VOD. Now a full hour (or more) gets the full budget and shorter videos get a proportional share, with a floor so even a
+  // very short clip is still gone over closely. The sightings are still spent best-first, so the best moments are still found.
+  const k = live ? 1 : L.clamp(span / 3600, 0.12, 1);
+  const P = { ...P0, zoomBudget: Math.max(300, Math.round(P0.zoomBudget * k)), polishBudget: Math.max(200, Math.round(P0.polishBudget * k)), poolMax: Math.max(150, Math.round(P0.top * 1.35 * k)) };
   $('#st-title').textContent = info.title || 'Untitled';
   $('#st-sub').textContent = `${info.channel || ''} · ${live ? 'Live, capturing ' + fmtT(span) : (info.recording ? (info.partial ? 'Still live, newest part ' : 'Still live, recorded part ') : '') + fmtT(from) + ' → ' + fmtT(to)} · ${area === 'webcam' ? 'Webcam' : 'Full frame'} · Thorough${sc.quality ? ' · ' + sc.quality : ''}`;
   if (info.thumbnail) $('#st-thumb').src = info.thumbnail;
@@ -872,7 +877,7 @@ async function runScan(sc, url, rg, fail) {
     if (zw.ranges.length) {
       const before = sc.cands.length;
       phase('Looking closer at every moment they are on camera', .52);
-      const z = await runStage(sc, 'z', { ranges: zw.ranges, step: zs, key: false, maxH: 1080, width: zoomW, crop: sc.cam, workers: 40 }, zw.samples, 'Looking closer', .52, .7, { regionH, emb: 'gate' });
+      const z = await runStage(sc, 'z', { ranges: zw.ranges, step: zs, key: false, maxH: 1080, width: zoomW, crop: sc.cam }, zw.samples, 'Looking closer', .52, .7, { regionH, emb: 'gate' });
       if (sc.cancelled || z.error === 'Cancelled') return abort();
       L.assign(sc.cands.slice(before), chosenPeople);
     }
@@ -880,7 +885,7 @@ async function runScan(sc, url, rg, fail) {
     if (pw.ranges.length) {
       const before = sc.cands.length;
       phase('Polishing the good frames', .7);
-      const m = await runStage(sc, 'm', { ranges: pw.ranges, step: P.polishStep, key: false, maxH: 1080, width: zoomW, crop: sc.cam, workers: 40 }, pw.samples, 'Polishing', .7, .8, { regionH, emb: 'gate' });
+      const m = await runStage(sc, 'm', { ranges: pw.ranges, step: P.polishStep, key: false, maxH: 1080, width: zoomW, crop: sc.cam }, pw.samples, 'Polishing', .7, .8, { regionH, emb: 'gate' });
       if (sc.cancelled || m.error === 'Cancelled') return abort();
       L.assign(sc.cands.slice(before), chosenPeople);
     }
@@ -892,7 +897,7 @@ async function runScan(sc, url, rg, fail) {
   // 1.6x -> 1.35x: this is just the safety margin of extra candidates verified beyond `top`, in case some fail the full-quality
   // re-check (closed eye, blur, duplicate). `top` itself (900) is unchanged, so the number of frames you end up with doesn't drop —
   // this only trims the spare pool behind it, which is the single most expensive step in a scan (one real network cut per candidate).
-  const pool = L.pickBest(sc.cands, chosen, Math.ceil(P.top * 1.35));        // every distinct good moment goes to the full-quality check
+  const pool = L.pickBest(sc.cands, chosen, Math.min(P.poolMax, Math.ceil(P.top * 1.35)));        // every distinct good moment goes to the full-quality check
   if (!pool.length) return fail('No frame where they look at the camera with eyes open. Credits refunded.');
   const worst = L.pickWorst(sc.cands, chosen, Math.ceil(P.bad * 1.6));            // a few frames that fail a gate, to fill the bottom of the ranking
   const ok = await verifyAll(sc, [...pool, ...worst], P.top, P.bad);
