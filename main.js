@@ -16,6 +16,8 @@ const SERVE = ['/src/', '/models/', '/node_modules/@mediapipe/'];
 protocol.registerSchemesAsPrivileged([{ scheme: 'fg', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
 // Keep working when the window is behind a game, minimised or on another tab/desktop: no timer, renderer or occlusion throttling.
 for (const f of ['disable-renderer-backgrounding', 'disable-background-timer-throttling', 'disable-backgrounding-occluded-windows']) app.commandLine.appendSwitch(f);
+// Windows also slows a covered/minimised window on its own (native occlusion tracking and "efficiency mode" CPU throttling). Turn both off so a scan runs as fast behind other windows as in front.
+app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion,UseEcoQoSForBackgroundProcess,IntensiveWakeUpThrottling');
 // Default: the GPU runs the face model (faster). Light mode (opt-in, Settings > Performance): no graphics card use at all, everything on the CPU.
 const PERF_FILE = () => path.join(app.getPath('userData'), 'perf.json');
 const PERF = { light: false };
@@ -71,7 +73,7 @@ app.whenReady().then(() => {
 });
 // ---------- automatic updates (installed app only) ----------
 // The installed app checks GitHub Releases shortly after it opens and every few hours. A new version downloads in the background;
-// when it is ready the sidebar shows "Restart to update". If the person ignores it, it installs by itself the next time they close the app.
+// when it is ready a pop-up asks "Update now / Update later" and the sidebar shows "Restart to update". Nothing is installed unless the person presses one of them.
 let updState = { status: 'idle', version: '' }, updater = null;
 const sendUpd = s => { updState = s; try { if (win && !win.isDestroyed()) win.webContents.send('update:state', s); } catch { } };
 ipcMain.handle('update:get', () => updState);
@@ -79,7 +81,7 @@ ipcMain.handle('update:install', () => { if (updater && updState.status === 'rea
 function startUpdater() {
   if (!app.isPackaged || process.env.DAZ_NO_UPDATE) return;
   try { updater = require('electron-updater').autoUpdater; } catch (e) { console.error('updater missing', e && e.message); return; }
-  updater.autoDownload = true; updater.autoInstallOnAppQuit = true;
+  updater.autoDownload = true; updater.autoInstallOnAppQuit = false;       // downloads quietly, but only ever installs when the person presses Update now (pop-up) or the sidebar button
   updater.on('update-available', i => sendUpd({ status: 'downloading', version: i.version }));
   updater.on('update-downloaded', i => sendUpd({ status: 'ready', version: i.version }));
   updater.on('error', e => console.error('updater:', e && e.message));
@@ -106,6 +108,7 @@ ipcMain.on('win', (e, w) => {
 });
 ipcMain.handle('open', (e, u) => /^https?:\/\//.test(u) && shell.openExternal(u));
 ipcMain.on('is-dev', e => { e.returnValue = !app.isPackaged; });
+ipcMain.on('app-version', e => { e.returnValue = app.getVersion(); });
 
 const safe = rel => {
   const h = String(rel).startsWith('__hist__/'), base = h ? HIST : TMP, f = path.normalize(path.join(base, h ? rel.slice(9) : rel));
@@ -576,7 +579,7 @@ ipcMain.handle('scan:sample', async (e, { id, ranges, step, maxH = 720, width = 
   const span = ranges.reduce((a, r) => a + Math.max(0, r.t1 - r.t0), 0);
   // network-bound (each chunk just waits on its own HTTP fetch), so more at once is free speed up to a point — raised
   // from the old 16-cap, which left most machines (anything with 8+ cores) idle instead of downloading.
-  let limit = live ? 1 : (workers || Math.min(24, Math.max(6, CPU * 2)));
+  let limit = live ? 1 : (workers || Math.min(32, Math.max(8, CPU * 3)));
   const chunk = live ? span : Math.min(600, Math.max(step * 8, Math.ceil(span / (limit * 3) / step) * step));
   const tasks = []; let ti = 0;
   for (const r of ranges) for (let s = r.t0; s < r.t1 - 0.01; s += chunk) tasks.push({ start: s, end: Math.min(r.t1, s + chunk), n: ti++ });
@@ -654,7 +657,7 @@ ipcMain.handle('scan:points', async (e, { id, times, maxH = 720, width = 0, crop
   const c = crop && { x: nrm(crop.x), y: nrm(crop.y), w: nrm(crop.w), h: nrm(crop.h) };
   const vf = cropScale(c, width);
   // same network-bound reasoning as scan:sample, just with smaller/cheaper fetches (one frame each), so it can take even more concurrency.
-  let limit = workers || Math.min(64, Math.max(24, CPU * 5)), active = 0, next = 0, done = 0, got = 0, failures = 0, lastErr = '';
+  let limit = workers || Math.min(80, Math.max(32, CPU * 6)), active = 0, next = 0, done = 0, got = 0, failures = 0, lastErr = '';
   let outBuf = [];
   const flush = () => { if (outBuf.length) { got += outBuf.length; send({ type: 'frames', frames: outBuf, sent: got, p: done / Math.max(1, times.length) }); outBuf = []; } };
   const timer = setInterval(flush, 200);
@@ -741,27 +744,33 @@ ipcMain.handle('frame:hq', async (e, { id, items }) => {
   let done = 0;
   // the final verify/polish cut is almost entirely waiting on network + ffmpeg, not CPU, so it can run noticeably more of these
   // at once than a CPU-bound pass could — same per-frame check as before, just more of them in flight together.
-  await pool(Math.min(40, Math.max(16, Math.round(CPU * 4))), items.length, async k => {
+  await pool(Math.min(48, Math.max(20, Math.round(CPU * 5))), items.length, async k => {
     if (j.cancelled) return;
     let rel = null; try { rel = await hqGrab(j, id, items[k]); } catch { }
     done++; send({ key: items[k].key, rel, done, total: items.length });
   });
   return { ok: !j.cancelled };
 });
-// The whole picture (no head crop) at one moment, cut on demand when you press "Full frame" in the viewer. Same lossless PNG, same best
-// stream as the head crops; cached per moment. Not possible for live captures (their frames were only kept cropped, and there is no seek).
-ipcMain.handle('frame:full', async (e, { id, t }) => {
-  const j = jobs.get(id); if (!j?.info) return { error: 'That scan is no longer open. Run it again to get the full frame.' };
-  if (j.live || !Number.isFinite(+t)) return { error: 'The full frame is not available for live captures.' };
-  try { await authorizedScan(id); } catch (err) { return { error: err.message }; }
+// The whole picture (no head crop) at one moment. Same lossless PNG and best stream as the head crops, cached per moment.
+// Not possible for live captures (only the cropped frames were kept, and there is no seek).
+// The account server only approves a scan while it is *running*, and these cuts happen after it finished, so here we just require
+// a signed-in account and a scan that is still open in this window.
+const fullOk = id => { const j = jobs.get(id); if (!AUTH.token) return 'Not signed in to the account server.'; if (!j?.info) return 'That scan is no longer open. Run it again to get the full frame.'; if (j.live) return 'The full frame is not available for live captures.'; return ''; };
+async function fullGrab(j, id, t) {
+  if (!Number.isFinite(+t)) return null;
   const rel = `${String(id).replace(/[^\w-]/g, '')}/full_${Math.round(t * 100)}.png`, f = safe(rel);
-  if (hasFile(f)) return { rel };
+  if (hasFile(f)) return rel;
   for (const hq of bestList(j)) {
     for (let a = 0; a < 2 && !hasFile(f) && !j.cancelled; a++)
       await runFF([...BASE, '-loglevel', 'error', ...hdr(hq), ...net(hq, j), ...PROBE, '-ss', String(t), ...recIn(j, hq), '-i', hq.url, '-an', '-sn', '-frames:v', '1', ...PNG_OUT, '-y', f], j, null, a === 0 ? 20000 : 60000);
     if (hasFile(f) || j.cancelled) break;
   }
-  return hasFile(f) ? { rel } : { error: 'Could not cut the full frame from the video. Try again.' };
+  return hasFile(f) ? rel : null;
+}
+ipcMain.handle('frame:full', async (e, { id, t }) => {
+  const bad = fullOk(id); if (bad) return { error: bad };
+  const rel = await fullGrab(jobs.get(id), id, t);
+  return rel ? { rel } : { error: 'Could not cut the full frame from the video. Try again.' };
 });
 // Download saves the lossless full-quality PNG byte for byte. Nothing is changed on the way.
 ipcMain.handle('frame:download', (e, { rel, to }) => {
@@ -784,7 +793,7 @@ const clean = v => String(v ?? '').replace(/[^\w-]/g, '').slice(0, 64);
 const readHist = () => { try { const j = JSON.parse(fs.readFileSync(HIST_INDEX(), 'utf8')); return Array.isArray(j) ? j : []; } catch { return []; } };
 const writeHist = list => { try { fs.mkdirSync(HIST, { recursive: true }); fs.writeFileSync(HIST_INDEX(), JSON.stringify(list)); } catch { } };
 const dropHist = e => { try { fs.rmSync(path.join(HIST, clean(e.id)), { recursive: true, force: true }); } catch { } };
-const pubHist = e => ({ ...e, frames: e.frames.map(f => ({ ...f, hq: `__hist__/${e.id}/${f.file}` })) });
+const pubHist = e => ({ ...e, frames: e.frames.map(f => ({ ...f, hq: `__hist__/${e.id}/${f.file}`, fullHq: f.full ? `__hist__/${e.id}/${f.full}` : '' })) });
 ipcMain.handle('history:save', (e, a) => {
   try {
     const uid = clean(a?.uid), id = clean(a?.id) || crypto.randomUUID().replace(/-/g, ''); if (!uid || !Array.isArray(a.items) || !a.items.length) return { ok: false };
@@ -804,6 +813,33 @@ ipcMain.handle('history:save', (e, a) => {
     writeHist(list.filter(x => !drop.has(x.id)));
     return { ok: true, id };
   } catch (err) { return { ok: false, error: err.message }; }
+});
+// After a scan is saved to history, cut the WHOLE picture for each saved frame in the background (a few at a time, after the results are
+// already on screen) and keep it next to the head crop, so "Full frame" also works later in History. Frames that fail just have no button.
+let fullBusy = 0;
+ipcMain.handle('history:addFull', async (e, { uid, id }) => {
+  uid = clean(uid); id = clean(id);
+  const j = jobs.get(id); if (!AUTH.token || !j?.info || j.live) return { ok: false };
+  const entry = readHist().find(x => x.id === id && x.uid === uid); if (!entry) return { ok: false };
+  const todo = entry.frames.map((f, i) => ({ f, i })), got = [];
+  fullBusy++;
+  try {
+    await pool(4, todo.length, async k => {
+      if (j.cancelled) return;
+      const { f, i } = todo[k];
+      try {
+        const rel = await fullGrab(j, id, f.t); if (!rel) return;
+        const img = nativeImage.createFromPath(safe(rel)); if (img.isEmpty()) return;
+        const file = `full${i}.jpg`; fs.writeFileSync(path.join(HIST, id, file), img.toJPEG(92));
+        got.push({ i, file });
+      } catch { }
+    });
+  } finally { fullBusy--; }
+  if (got.length) {       // re-read right before writing: other scans may have changed the index meanwhile
+    const list = readHist(), cur = list.find(x => x.id === id && x.uid === uid);
+    if (cur) { got.forEach(g => { if (cur.frames[g.i]) cur.frames[g.i].full = g.file; }); writeHist(list); }
+  }
+  return { ok: true, n: got.length };
 });
 ipcMain.handle('history:list', (e, uid) => { uid = clean(uid); return readHist().filter(x => x.uid === uid).sort((a, b) => b.at - a.at).slice(0, HIST_KEEP).map(pubHist); });
 ipcMain.handle('history:delete', (e, { uid, id }) => { uid = clean(uid); const list = readHist(), hit = list.filter(x => x.uid === uid && x.id === clean(id)); hit.forEach(dropHist); writeHist(list.filter(x => !hit.includes(x))); return true; });

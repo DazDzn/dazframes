@@ -1,6 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 const inv = (c, a) => ipcRenderer.invoke(c, a);
 contextBridge.exposeInMainWorld('fg', {
+  version: ipcRenderer.sendSync('app-version'),
   isDev: ipcRenderer.sendSync('is-dev'),   // true only when running from source (npm start), false in the installed app
   platform: process.platform,
   tmp: 'fg://app/__tmp__/',
@@ -26,6 +27,7 @@ contextBridge.exposeInMainWorld('fg', {
   copy: rel => inv('frame:copy', rel),
   // history (the 5 most recent scans of this account, stored on this computer)
   histSave: a => inv('history:save', a),
+  histAddFull: a => inv('history:addFull', a),
   histList: u => inv('history:list', u),
   histDelete: a => inv('history:delete', a),
   histClear: u => inv('history:clear', u),
