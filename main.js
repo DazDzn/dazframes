@@ -748,6 +748,21 @@ ipcMain.handle('frame:hq', async (e, { id, items }) => {
   });
   return { ok: !j.cancelled };
 });
+// The whole picture (no head crop) at one moment, cut on demand when you press "Full frame" in the viewer. Same lossless PNG, same best
+// stream as the head crops; cached per moment. Not possible for live captures (their frames were only kept cropped, and there is no seek).
+ipcMain.handle('frame:full', async (e, { id, t }) => {
+  const j = jobs.get(id); if (!j?.info) return { error: 'That scan is no longer open. Run it again to get the full frame.' };
+  if (j.live || !Number.isFinite(+t)) return { error: 'The full frame is not available for live captures.' };
+  try { await authorizedScan(id); } catch (err) { return { error: err.message }; }
+  const rel = `${String(id).replace(/[^\w-]/g, '')}/full_${Math.round(t * 100)}.png`, f = safe(rel);
+  if (hasFile(f)) return { rel };
+  for (const hq of bestList(j)) {
+    for (let a = 0; a < 2 && !hasFile(f) && !j.cancelled; a++)
+      await runFF([...BASE, '-loglevel', 'error', ...hdr(hq), ...net(hq, j), ...PROBE, '-ss', String(t), ...recIn(j, hq), '-i', hq.url, '-an', '-sn', '-frames:v', '1', ...PNG_OUT, '-y', f], j, null, a === 0 ? 20000 : 60000);
+    if (hasFile(f) || j.cancelled) break;
+  }
+  return hasFile(f) ? { rel } : { error: 'Could not cut the full frame from the video. Try again.' };
+});
 // Download saves the lossless full-quality PNG byte for byte. Nothing is changed on the way.
 ipcMain.handle('frame:download', (e, { rel, to }) => {
   try {

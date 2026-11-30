@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld('fg', {
   sample: a => inv('scan:sample', a),
   points: a => inv('scan:points', a),
   hq: a => inv('frame:hq', a),
+  full: a => inv('frame:full', a),
   perfGet: () => inv('perf:get'),
   perfSet: l => inv('perf:set', l),
   busy: b => inv('app:busy', b),
