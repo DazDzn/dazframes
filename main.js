@@ -489,7 +489,7 @@ async function liveState(url, info, job) {
 // The budget also shrinks by itself when the computer is low on free memory, so a scan slows down instead of pushing the PC into swapping.
 // weight: 1 = a small single-frame seek, 2 = a full-quality cut, 3 = a long decoding run.
 const FF = { used: 0, q: [] };
-const ffBudget = () => Math.max(4, Math.min(CPU * 2, 20, Math.floor(os.freemem() * 0.4 / (110 * 2 ** 20))));
+const ffBudget = () => Math.max(3, Math.min(Math.ceil(CPU * 1.5), 24, Math.floor(os.freemem() * 0.3 / (110 * 2 ** 20)), Math.floor(os.totalmem() * 0.2 / (110 * 2 ** 20))));   // never more than ~20% of the RAM, ~30% of what is free, and ~1.5 per core
 function ffPump() {
   while (FF.q.length) {
     const n = FF.q[0];
@@ -510,7 +510,7 @@ function runFFNow(args, job, onLine, timeoutMs = 0) {
   return new Promise(res => {
     const p = spawn(FFMPEG, args, { stdio: ['ignore', 'ignore', 'pipe'] });
     job?.procs.add(p);
-    try { os.setPriority(p.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch { }      // a running game keeps its frame rate
+    try { os.setPriority(p.pid, os.constants.priority.PRIORITY_LOW); } catch { }      // lowest priority (Windows: idle): the PC, a game or a stream stays smooth, the scan uses what is spare
     let hardKiller = null;
     const killer = timeoutMs ? setTimeout(() => { p.kill(); hardKiller = setTimeout(() => { try { p.kill('SIGKILL'); } catch { } }, 4000); }, timeoutMs) : null;
     let buf = '', err = '';
@@ -680,7 +680,7 @@ ipcMain.handle('scan:points', async (e, { id, times, maxH = 720, width = 0, crop
   const c = crop && { x: nrm(crop.x), y: nrm(crop.y), w: nrm(crop.w), h: nrm(crop.h) };
   const vf = cropScale(c, width);
   // same network-bound reasoning as scan:sample, just with smaller/cheaper fetches (one frame each), so it can take even more concurrency.
-  let limit = Math.min(workers || 99, Math.max(8, Math.min(24, CPU * 2))), active = 0, next = 0, done = 0, got = 0, failures = 0, lastErr = '';
+  let limit = Math.min(workers || 99, Math.max(8, Math.min(32, CPU * 3))), active = 0, next = 0, done = 0, got = 0, failures = 0, lastErr = '';
   let outBuf = [];
   const flush = () => { if (outBuf.length) { got += outBuf.length; send({ type: 'frames', frames: outBuf, sent: got, p: done / Math.max(1, times.length) }); outBuf = []; } };
   const timer = setInterval(flush, 200);
@@ -760,15 +760,16 @@ async function hqGrab(j, id, it) {
   return hasFile(f) ? rel : null;
 }
 // Cuts a batch; each finished frame is announced right away so the window can verify it while the others are still being cut.
-ipcMain.handle('frame:hq', async (e, { id, items }) => {
+ipcMain.handle('frame:hq', async (e, { id, items, deadline = 0 }) => {
   const j = jobs.get(id); if (!j?.info) return { ok: false };
   try { await authorizedScan(id); } catch (err) { return { ok: false, error: err.message }; }
   const send = ev => win && !win.isDestroyed() && win.webContents.send('hq:ready', { id, ...ev });
   let done = 0;
   // the final verify/polish cut is almost entirely waiting on network + ffmpeg, not CPU, so it can run noticeably more of these
   // at once than a CPU-bound pass could — same per-frame check as before, just more of them in flight together.
-  await pool(Math.min(16, Math.max(6, CPU)), items.length, async k => {
+  await pool(Math.min(24, Math.max(8, CPU * 2)), items.length, async k => {
     if (j.cancelled) return;
+    if (deadline && Date.now() > deadline) { done++; send({ key: items[k].key, rel: null, skipped: true, done, total: items.length }); return; }     // time is up: the rest (lowest-ranked) are skipped
     let rel = null; try { rel = await hqGrab(j, id, items[k]); } catch { }
     done++; send({ key: items[k].key, rel, done, total: items.length });
   });
