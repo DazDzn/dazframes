@@ -359,6 +359,7 @@ async function openUser(id) {
         ? '<div class="row2"><button class="btn sm" id="pn-unban">Unban this account</button><button class="btn bad ghost sm" id="pn-unban-net">Unban + lift network block</button></div><p class="fine">This account is signed out and blocked. "Unban" lets just this account sign in again; the device/network stays blocked until you lift it too.</p>'
         : '<div class="row2"><input id="pn-ban-why" placeholder="Reason (optional)" style="flex:1"><button class="btn bad sm" id="pn-ban">Ban</button></div><p class="fine">Signs them out now and blocks this email, their Google/Discord/X login, this computer and this network from ever signing in or making a new account again.</p>'}
       <h3 class="sec">History</h3><div class="row2"><button class="btn bad ghost sm" id="pn-clear">Clear this account's history</button></div><p class="fine">Permanently removes their scans, credit history and payment history. Their credit balance does not change.</p>
+      ${u.role === 'admin' ? '' : '<h3 class="sec">Delete account</h3><div class="row2"><button class="btn bad sm" id="pn-del">Delete this account</button></div><p class="fine">Permanently removes the account, its sign-ins and scan history. Payment records stay anonymous. It does not block them from signing up again: use Ban for that.</p>'}
       <h3 class="sec">Ledger</h3><ul class="list">${j.ledger.map(l => `<li><span>${esc(l.type)}${l.note ? ' · ' + esc(l.note) : ''}<br><small>${when(l.at)}</small></span><b class="${l.credits > 0 ? 'pos' : 'neg'}">${l.credits > 0 ? '+' : ''}${l.credits}</b></li>`).join('') || '<li class="empty">Empty</li>'}</ul>
       <h3 class="sec">Scans</h3><ul class="list">${j.scans.map(s => `<li><span>${esc(s.title || s.url)}<br><small>${when(s.at)} · ${esc(s.status)}</small></span><b class="neg">${s.frames || ''}</b></li>`).join('') || '<li class="empty">None</li>'}</ul>`;
     p.classList.add('on'); $('#pn-x').onclick = () => p.classList.remove('on');
@@ -369,6 +370,11 @@ async function openUser(id) {
     $$id('#pn-clear').onclick = async () => {
       if (!confirm('Clear ALL history for this account? This permanently removes their scans, credit history and payment history. Their credits stay the same.')) return;
       try { const r = await api(`/admin/users/${id}/clear-history`, { method: 'POST', body: {} }); toast(`History cleared (${r.scans} scans, ${r.lines} lines)`); await loadAdmin(); openUser(id); } catch (e) { toast(e.message, true); }
+    };
+    if ($$id('#pn-del')) $$id('#pn-del').onclick = async () => {
+      const who = u.email || u.name || 'this account';
+      if (prompt(`Permanently delete ${who}? This cannot be undone.\n\nType DELETE to confirm.`) !== 'DELETE') return;
+      try { await api(`/admin/users/${id}/delete`, { method: 'POST', body: { confirm: 'DELETE' } }); toast('Account deleted'); p.classList.remove('on'); await loadAdmin(); } catch (e) { toast(e.message, true); }
     };
     if ($$id('#pn-ban')) $$id('#pn-ban').onclick = async () => {
       if (!confirm('Ban this account? They will be signed out, and this email, social login, computer and network will be blocked from signing in or making a new account.')) return;
@@ -406,7 +412,7 @@ const PLAN = {
   // zoomBudget/polishBudget trimmed ~20% from 4500/2800: both passes already spend their budget best-sighting-first, so the
   // cut comes out of the long tail of lower-priority moments, not the ones most likely to hold the best frame. polishStep
   // (how fine the final zoom-in is) is untouched, so a kept sighting still gets the exact same sub-second precision as before.
-  thorough: { target: 2000, minStep: 1, maxStep: 120, zoomBudget: 3600, polishBudget: 2250, polishStep: .1, top: 900, bad: 48, camH: 1080, fullH: 720, fullW: 1280 },
+  thorough: { target: 600, minStep: 1, maxStep: 120, zoomBudget: 1000, polishBudget: 500, polishStep: .2, top: 900, bad: 48, camH: 1080, fullH: 720, fullW: 1280 },
 };
 const STEPS = 5;
 const STALL_MS = 5 * 60e3;          // a scan with no progress at all for this long is cancelled and refunded
@@ -538,11 +544,11 @@ async function verifyAll(sc, pool, want, wantBad) {
   // every finished cut is judged right away while the others are still being cut (no waiting between batches)
   hqHandler = ev => {
     if (ev.id !== sc.id) return; got++;
-    const f = byKey.get(ev.key); if (f && ev.rel) pend.push(check(f, ev.rel)); else cutFail++;
+    const f = byKey.get(ev.key); if (f && ev.rel) pend.push(check(f, ev.rel)); else if (!ev.skipped) cutFail++;
     phase(`Checking candidates in full quality · ${got} / ${pool.length} · ${ver.length} verified`, .8 + .17 * Math.min(1, got / Math.max(1, pool.length)));
   };
   try {
-    await fg.hq({ id: sc.id, items: pool.map(f => ({ key: f.key, t: f.t, fullBox: f.fullBox, rel: f.rel, box: f.box })) });
+    await fg.hq({ id: sc.id, deadline: Math.max(sc.deadline || 0, Date.now() + 45000), items: pool.map(f => ({ key: f.key, t: f.t, fullBox: f.fullBox, rel: f.rel, box: f.box })) });
     for (let w = 0; got < pool.length && !sc.cancelled && w < 200; w++) await sleep(25);      // the last events can arrive just after the call returns
     await Promise.all(pend);
   } finally { hqHandler = null; }
@@ -804,8 +810,12 @@ async function runScan(sc, url, rg, fail) {
   // Work scales with video length: the refinement passes and the full-quality check used to spend the same big budget on a 10 minute clip
   // as on a 6 hour VOD. Now a full hour (or more) gets the full budget and shorter videos get a proportional share, with a floor so even a
   // very short clip is still gone over closely. The sightings are still spent best-first, so the best moments are still found.
-  const k = live ? 1 : L.clamp(span / 3600, 0.12, 1);
-  const P = { ...P0, zoomBudget: Math.max(300, Math.round(P0.zoomBudget * k)), polishBudget: Math.max(200, Math.round(P0.polishBudget * k)), poolMax: Math.max(150, Math.round(P0.top * 1.35 * k)) };
+  // Time target for the whole scan: a quarter of the video length, never under 90 s and never over 8 min (30 min VOD ~ 7.5 min, 5 min clip ~ 1.5 min).
+  // The first sweep is coarse (the zoom passes go back over every sighting at fine steps), the refinement budgets follow the length,
+  // and the final full-quality check stops starting new cuts once the time is up (best candidates are always cut first).
+  const budgetS = live ? 240 : L.clamp(span * 0.25, 90, 480);
+  sc.deadline = Date.now() + budgetS * 1000;
+  const P = { ...P0, zoomBudget: Math.round(L.clamp(span * 0.5, 250, P0.zoomBudget)), polishBudget: Math.round(L.clamp(span * 0.25, 150, P0.polishBudget)), poolMax: Math.round(L.clamp(span * 0.25, 120, 450)) };
   $('#st-title').textContent = info.title || 'Untitled';
   $('#st-sub').textContent = `${info.channel || ''} · ${live ? 'Live, capturing ' + fmtT(span) : (info.recording ? (info.partial ? 'Still live, newest part ' : 'Still live, recorded part ') : '') + fmtT(from) + ' → ' + fmtT(to)} · ${area === 'webcam' ? 'Webcam' : 'Full frame'} · Thorough${sc.quality ? ' · ' + sc.quality : ''}`;
   if (info.thumbnail) $('#st-thumb').src = info.thumbnail;
