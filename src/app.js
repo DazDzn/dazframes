@@ -1083,6 +1083,18 @@ async function installUpdate() {
   if (!$('#stop').classList.contains('hidden') && !confirm('A scan is running. Restarting now stops it. Restart anyway?')) return;
   await fg.updInstall();
 }
+if ($('#upd-check')) {
+  $('#upd-ver').textContent = 'You have version ' + fg.version + (fg.isDev ? ' (running from source, so automatic updates are off)' : '') + '.';
+  $('#upd-check').onclick = async () => {
+    const b = $('#upd-check'), out = $('#upd-res'); b.disabled = true; out.textContent = 'Checking…';
+    let r; try { r = await fg.updCheck(); } catch (e) { r = { status: 'error', error: e.message }; }
+    b.disabled = false;
+    out.textContent = r.status === 'available' ? `Version ${r.latest} found. It is downloading now; you will be asked to restart when it is ready.`
+      : r.status === 'current' ? `You are up to date (you have ${r.current}, newest published is ${r.latest || r.current}).`
+      : r.status === 'dev' ? 'This copy runs from source (npm start). Install DazFrames-Setup from the GitHub release to get updates.'
+      : 'Could not check: ' + (r.error || 'unknown error');
+  };
+}
 if (fg.updGet) {
   fg.updGet().then(showUpdate).catch(() => { }); fg.onUpdate(showUpdate);
   $('#upd').onclick = installUpdate;

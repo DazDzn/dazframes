@@ -280,6 +280,12 @@
           <div class="spane hidden" data-pane="app">
             <h3 class="sp-t">App &amp; scanning</h3><p class="sp-s muted">How scans run on this computer.</p>
             <div class="set one">
+        <div class="card" id="upd-card">
+          <h3>App updates</h3>
+          <p class="muted" id="upd-ver">Version</p>
+          <div class="row2"><button id="upd-check" class="btn sm" type="button">Check for updates</button></div>
+          <p class="muted" id="upd-res"></p>
+        </div>
         <div class="card" id="perf-card">
           <h3>Performance</h3>
           <p class="muted">By default the face model runs on your graphics card, which is the faster way. <b>Light mode</b> uses none of it (no VRAM), so a game keeps everything; the scan then runs on the processor and finds the same frames, a little slower. Either way the window stops drawing animations while a game is in front.</p>
