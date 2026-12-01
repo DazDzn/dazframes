@@ -77,6 +77,16 @@ app.whenReady().then(() => {
 let updState = { status: 'idle', version: '' }, updater = null;
 const sendUpd = s => { updState = s; try { if (win && !win.isDestroyed()) win.webContents.send('update:state', s); } catch { } };
 ipcMain.handle('update:get', () => updState);
+// manual check (Settings > App & scanning > Check for updates): says plainly what it found, or why it can't look
+ipcMain.handle('update:check', async () => {
+  const current = app.getVersion();
+  if (!app.isPackaged) return { status: 'dev', current };
+  if (!updater) return { status: 'error', current, error: 'The update checker did not start. Install the newest DazFrames-Setup from the GitHub release once.' };
+  try {
+    const r = await updater.checkForUpdates();
+    return { status: r && r.isUpdateAvailable ? 'available' : 'current', current, latest: r && r.updateInfo && r.updateInfo.version };
+  } catch (e) { logErr('update check: ' + (e && e.message)); return { status: 'error', current, error: String((e && e.message) || e).split('\n')[0].slice(0, 300) }; }
+});
 ipcMain.handle('update:install', () => { if (updater && updState.status === 'ready') { setImmediate(() => updater.quitAndInstall(false, true)); return true; } return false; });
 function startUpdater() {
   if (!app.isPackaged || process.env.DAZ_NO_UPDATE) return;
@@ -84,9 +94,9 @@ function startUpdater() {
   updater.autoDownload = true; updater.autoInstallOnAppQuit = false;       // downloads quietly, but only ever installs when the person presses Update now (pop-up) or the sidebar button
   updater.on('update-available', i => sendUpd({ status: 'downloading', version: i.version }));
   updater.on('update-downloaded', i => sendUpd({ status: 'ready', version: i.version }));
-  updater.on('error', e => console.error('updater:', e && e.message));
+  updater.on('error', e => { console.error('updater:', e && e.message); logErr('updater: ' + (e && e.message)); });
   const check = () => updater.checkForUpdates().catch(() => { });
-  setTimeout(check, 8000); setInterval(check, 4 * 36e5).unref();
+  setTimeout(check, 8000); setInterval(check, 36e5).unref();
 }
 app.on('window-all-closed', () => { fs.rmSync(TMP, { recursive: true, force: true }); app.quit(); });
 

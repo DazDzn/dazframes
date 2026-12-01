@@ -44,6 +44,7 @@ contextBridge.exposeInMainWorld('fg', {
   // misc
   openExternal: u => inv('open', u),
   updGet: () => inv('update:get'),
+  updCheck: () => inv('update:check'),
   updInstall: () => inv('update:install'),
   onUpdate: cb => ipcRenderer.on('update:state', (_, s) => cb(s)),
   onScan: cb => ipcRenderer.on('scan:event', (_, ev) => cb(ev)),
