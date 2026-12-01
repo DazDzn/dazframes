@@ -499,7 +499,7 @@ async function liveState(url, info, job) {
 // The budget also shrinks by itself when the computer is low on free memory, so a scan slows down instead of pushing the PC into swapping.
 // weight: 1 = a small single-frame seek, 2 = a full-quality cut, 3 = a long decoding run.
 const FF = { used: 0, q: [] };
-const ffBudget = () => Math.max(3, Math.min(Math.ceil(CPU * 1.5), 24, Math.floor(os.freemem() * 0.3 / (110 * 2 ** 20)), Math.floor(os.totalmem() * 0.2 / (110 * 2 ** 20))));   // never more than ~20% of the RAM, ~30% of what is free, and ~1.5 per core
+const ffBudget = () => Math.max(3, Math.min(Math.ceil(CPU * 2), 28, Math.floor(os.freemem() * 0.3 / (110 * 2 ** 20)), Math.floor(os.totalmem() * 0.2 / (110 * 2 ** 20))));   // never more than ~20% of the RAM, ~30% of what is free, and ~1.5 per core
 function ffPump() {
   while (FF.q.length) {
     const n = FF.q[0];
@@ -520,7 +520,7 @@ function runFFNow(args, job, onLine, timeoutMs = 0) {
   return new Promise(res => {
     const p = spawn(FFMPEG, args, { stdio: ['ignore', 'ignore', 'pipe'] });
     job?.procs.add(p);
-    try { os.setPriority(p.pid, os.constants.priority.PRIORITY_LOW); } catch { }      // lowest priority (Windows: idle): the PC, a game or a stream stays smooth, the scan uses what is spare
+    try { os.setPriority(p.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch { }      // below normal: the PC, a game or a stream keeps priority, but the scan is not starved (idle priority made it crawl whenever anything else ran)
     let hardKiller = null;
     const killer = timeoutMs ? setTimeout(() => { p.kill(); hardKiller = setTimeout(() => { try { p.kill('SIGKILL'); } catch { } }, 4000); }, timeoutMs) : null;
     let buf = '', err = '';
@@ -603,7 +603,7 @@ ipcMain.handle('scan:grab', async (e, { id, times, maxH = 1080 }) => {
 // so every frame's time is exact and can be re-grabbed later. key = false: decode everything and pick exact steps (for short zoom-ins).
 // The video is cut into chunks that run in parallel; a failed chunk is retried (resuming where it stopped) and the result reports
 // how much of the video was actually read, so a scan can never claim "done" on a video it only half read.
-ipcMain.handle('scan:sample', async (e, { id, ranges, step, maxH = 720, width = 0, crop = null, tag = 's', key = false, workers = 0, best = false }) => {
+ipcMain.handle('scan:sample', async (e, { id, ranges, step, maxH = 720, width = 0, crop = null, tag = 's', key = false, workers = 0, best = false, deadline = 0 }) => {
   const job = jobs.get(id); if (!job?.info) return { error: 'No scan open' };
   try { await authorizedScan(id); } catch (err) { return { error: err.message }; }
   const send = ev => win && !win.isDestroyed() && win.webContents.send('scan:event', { id, tag, ...ev });
@@ -616,6 +616,13 @@ ipcMain.handle('scan:sample', async (e, { id, ranges, step, maxH = 720, width = 
   const chunk = live ? span : Math.min(600, Math.max(step * 8, Math.ceil(span / (limit * 3) / step) * step));
   const tasks = []; let ti = 0;
   for (const r of ranges) for (let s = r.t0; s < r.t1 - 0.01; s += chunk) tasks.push({ start: s, end: Math.min(r.t1, s + chunk), n: ti++ });
+  // Work is handed out spread across the whole video (not start to end), so if the time limit cuts the stage short the skipped part is thinly
+  // spread everywhere instead of being the whole end of the video.
+  if (!live && tasks.length > 3) {
+    const gcd = (a, b) => b ? gcd(b, a % b) : a; let st = Math.max(1, Math.round(tasks.length * 0.618)); while (gcd(st, tasks.length) !== 1) st++;
+    const orig = tasks.slice(); for (let i = 0; i < orig.length; i++) tasks[i] = orig[(i * st) % orig.length];
+  }
+  const late = () => deadline && Date.now() > deadline;
 
   const c = crop && { x: nrm(crop.x), y: nrm(crop.y), w: nrm(crop.w), h: nrm(crop.h) };
   const filters = (key ? [`select='isnan(prev_selected_t)+gte(t-prev_selected_t,${Math.max(0.1, step - 0.1).toFixed(2)})'`] : [`fps=${(1 / step).toFixed(4)}`])
@@ -657,11 +664,11 @@ ipcMain.handle('scan:sample', async (e, { id, ranges, step, maxH = 720, width = 
   let next = 0, active = 0;
   await new Promise(done => {
     const pump = () => {
-      while (active < limit && next < tasks.length) {
+      while (active < limit && next < tasks.length && !late()) {
         const t = tasks[next++]; active++;
         runTask(t).catch(err => { lastErr = err.message; failedSpan += t.end - t.start; }).finally(() => { active--; tasksDone++; flush(); pump(); });
       }
-      if (!active && next >= tasks.length) done();
+      if (!active && (next >= tasks.length || late())) done();
     };
     pump();
   });
