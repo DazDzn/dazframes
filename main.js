@@ -48,7 +48,14 @@ function createWindow() {
 }
 
 if (!app.requestSingleInstanceLock()) app.quit();
-app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+// Opening the app a second time brings the existing window forward. If the old window is already gone (the app was still shutting down
+// after it was closed), make a new one instead of crashing with "Object has been destroyed".
+app.on('second-instance', () => {
+  try {
+    if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); }
+    else if (app.isReady()) createWindow();
+  } catch (e) { logErr('second-instance: ' + (e && e.message)); try { if (app.isReady()) createWindow(); } catch { } }
+});
 
 app.whenReady().then(() => {
   fs.rmSync(TMP, { recursive: true, force: true });
