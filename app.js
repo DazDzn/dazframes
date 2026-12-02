@@ -888,7 +888,7 @@ async function runScan(sc, url, rg, fail) {
     if (zw.ranges.length) {
       const before = sc.cands.length;
       phase('Looking closer at every moment they are on camera', .52);
-      const z = await runStage(sc, 'z', { ranges: zw.ranges, step: zs, key: false, maxH: 1080, width: zoomW, crop: sc.cam, deadline: Math.max(sc.t0 + (sc.deadline - sc.t0) * .62, Date.now() + 20000) }, zw.samples, 'Looking closer', .52, .7, { regionH, emb: 'gate' });
+      const z = await runStage(sc, 'z', { ranges: zw.ranges, step: zs, key: false, maxH: 1080, width: zoomW, crop: sc.cam }, zw.samples, 'Looking closer', .52, .7, { regionH, emb: 'gate' });
       if (sc.cancelled || z.error === 'Cancelled') return abort();
       L.assign(sc.cands.slice(before), chosenPeople);
     }
@@ -896,7 +896,7 @@ async function runScan(sc, url, rg, fail) {
     if (pw.ranges.length) {
       const before = sc.cands.length;
       phase('Polishing the good frames', .7);
-      const m = await runStage(sc, 'm', { ranges: pw.ranges, step: P.polishStep, key: false, maxH: 1080, width: zoomW, crop: sc.cam, deadline: Math.max(sc.t0 + (sc.deadline - sc.t0) * .8, Date.now() + 15000) }, pw.samples, 'Polishing', .7, .8, { regionH, emb: 'gate' });
+      const m = await runStage(sc, 'm', { ranges: pw.ranges, step: P.polishStep, key: false, maxH: 1080, width: zoomW, crop: sc.cam }, pw.samples, 'Polishing', .7, .8, { regionH, emb: 'gate' });
       if (sc.cancelled || m.error === 'Cancelled') return abort();
       L.assign(sc.cands.slice(before), chosenPeople);
     }
@@ -916,11 +916,10 @@ async function runScan(sc, url, rg, fail) {
   if (!ok.some(f => !f.bad)) return fail(sc.cutFail > (pool.length + worst.length) / 2 ? 'Could not read the video in full quality. Credits refunded.' : `No frame passed the quality checks${whyNone(sc)}. Credits refunded.`);
   sc.finished = true; sc.stop?.(); sc.info = info;
   draw(ok);
-  const nGood = ok.filter(f => !f.bad).length;
   mark('final');
-  const fmtS = ms => ms >= 60000 ? Math.floor(ms / 60000) + 'm' + String(Math.round(ms % 60000 / 1000)).padStart(2, '0') + 's' : Math.round(ms / 1000) + 's';
-  const lap = marks.slice(1).map((m, i) => `${m[0]} ${fmtS(m[1] - marks[i][1])}`).join(' · '); console.log('scan timing:', lap);
-  phase(`${nGood} verified frames from ${sc.analyzed.toLocaleString()} checked · ${fmtS(Date.now() - sc.t0)}${coverage < .9 ? ` · ${Math.round(coverage * 100)}% of the video read` : ''} (${lap})`, 1); setStep(STEPS); setBusy(false);
+  const nGood = ok.filter(f => !f.bad).length;
+  console.log('scan timing:', marks.slice(1).map((m, i) => `${m[0]} ${Math.round((m[1] - marks[i][1]) / 1000)}s`).join(' · '), '| frames analysed', sc.analyzed);
+  phase(`${nGood} verified frames from ${sc.analyzed.toLocaleString()} checked${coverage < .9 ? ` · ${Math.round(coverage * 100)}% of the video read` : ''}`, 1); setStep(STEPS); setBusy(false);
   try { const j = await api('/scan/finish', { method: 'POST', body: { id: sc.id, ok: true, title: $('#st-title').textContent, frames: ok.length } }); setUser({ ...S.user, credits: j.credits }); } catch { }
   saveHistory(sc, ok, url);
 }

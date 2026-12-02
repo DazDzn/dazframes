@@ -504,9 +504,11 @@ async function liveState(url, info, job) {
 // Every ffmpeg start goes through here, so the whole app never has more than a fixed "weight" of them alive at once, no matter how many
 // stages or chunks ask. (Before this, a scan could start 80 at the same time: each one holds 100-500 MB, which filled the RAM and pinned the disk.)
 // The budget also shrinks by itself when the computer is low on free memory, so a scan slows down instead of pushing the PC into swapping.
-// weight: 1 = a small single-frame seek, 2 = a full-quality cut, 3 = a long decoding run.
+// weight: 1 = a single-frame seek or cut (mostly waiting on the network, so many can run at once), 3 = a long decoding run (really uses a CPU core).
+// Speed note: single-frame jobs used to be capped at ~2 per CPU core and the full-quality cuts counted double, so on a 4-8 core PC only 4-8 frames were ever in flight
+// and the scan came out in slow waves. The budget is now ~4 per core (still never more than ~20% of the RAM / ~30% of what is free).
 const FF = { used: 0, q: [] };
-const ffBudget = () => Math.max(3, Math.min(Math.ceil(CPU * 2), 28, Math.floor(os.freemem() * 0.3 / (110 * 2 ** 20)), Math.floor(os.totalmem() * 0.2 / (110 * 2 ** 20))));   // never more than ~20% of the RAM, ~30% of what is free, and ~1.5 per core
+const ffBudget = () => Math.max(4, Math.min(CPU * 4, 40, Math.floor(os.freemem() * 0.3 / (90 * 2 ** 20)), Math.floor(os.totalmem() * 0.2 / (90 * 2 ** 20))));   // never more than ~20% of the RAM, ~30% of what is free, and ~4 per core
 function ffPump() {
   while (FF.q.length) {
     const n = FF.q[0];
@@ -599,7 +601,7 @@ ipcMain.handle('scan:grab', async (e, { id, times, maxH = 1080 }) => {
   await pool(4, times.length, async k => {
     if (job.cancelled) return;
     const rel = `${id}/probe_${k}.jpg`, f = safe(rel);
-    await runFF([...BASE, '-loglevel', 'error', ...hdr(src), ...net(src, job), ...(job.live ? [] : ['-ss', String(times[k])]), ...recIn(job, src), '-i', src.url, '-an', '-sn', '-frames:v', '1', '-vf', "scale='min(iw,1920)':-2", '-q:v', '2', '-y', f], job, null, 0, 2);
+    await runFF([...BASE, '-loglevel', 'error', ...hdr(src), ...net(src, job), ...(job.live ? [] : ['-ss', String(times[k])]), ...recIn(job, src), '-i', src.url, '-an', '-sn', '-frames:v', '1', '-vf', "scale='min(iw,1920)':-2", '-q:v', '2', '-y', f], job, null, 0, 1);
     if (hasFile(f)) out.push({ rel, t: times[k] });
   });
   return { ok: true, frames: out };
@@ -619,7 +621,7 @@ ipcMain.handle('scan:sample', async (e, { id, ranges, step, maxH = 720, width = 
   const span = ranges.reduce((a, r) => a + Math.max(0, r.t1 - r.t0), 0);
   // network-bound (each chunk just waits on its own HTTP fetch), so more at once is free speed up to a point — raised
   // from the old 16-cap, which left most machines (anything with 8+ cores) idle instead of downloading.
-  let limit = live ? 1 : Math.min(workers || 99, Math.max(4, Math.min(12, CPU)));      // the global limiter above is the real cap; this only stops hundreds of queued runs
+  let limit = live ? 1 : Math.min(workers || 99, Math.max(6, Math.min(16, CPU * 2)));      // the global limiter above is the real cap; this only stops hundreds of queued runs
   const chunk = live ? span : Math.min(600, Math.max(step * 8, Math.ceil(span / (limit * 3) / step) * step));
   const tasks = []; let ti = 0;
   for (const r of ranges) for (let s = r.t0; s < r.t1 - 0.01; s += chunk) tasks.push({ start: s, end: Math.min(r.t1, s + chunk), n: ti++ });
@@ -704,7 +706,7 @@ ipcMain.handle('scan:points', async (e, { id, times, maxH = 720, width = 0, crop
   const c = crop && { x: nrm(crop.x), y: nrm(crop.y), w: nrm(crop.w), h: nrm(crop.h) };
   const vf = cropScale(c, width);
   // same network-bound reasoning as scan:sample, just with smaller/cheaper fetches (one frame each), so it can take even more concurrency.
-  let limit = Math.min(workers || 99, Math.max(8, Math.min(32, CPU * 3))), active = 0, next = 0, done = 0, got = 0, failures = 0, lastErr = '';
+  let limit = Math.min(workers || 99, Math.max(12, Math.min(40, CPU * 4))), active = 0, next = 0, done = 0, got = 0, failures = 0, lastErr = '';
   let outBuf = [];
   const flush = () => { if (outBuf.length) { got += outBuf.length; send({ type: 'frames', frames: outBuf, sent: got, p: done / Math.max(1, times.length) }); outBuf = []; } };
   const timer = setInterval(flush, 200);
@@ -778,7 +780,7 @@ async function hqGrab(j, id, it) {
   // as a safety net for a genuine slow network blip rather than a dead one. Same frames get through, just without the long waits.
   for (const hq of bestList(j)) {
     for (let a = 0; a < 2 && !hasFile(f) && !j.cancelled; a++)
-      await runFF([...BASE, '-loglevel', 'error', ...hdr(hq), ...net(hq, j), ...PROBE, '-threads', '1', '-ss', String(t), ...recIn(j, hq), '-i', hq.url, '-an', '-sn', '-frames:v', '1', '-vf', cropVf(box), ...PNG_OUT, '-y', f], j, null, a === 0 ? 15000 : 45000, 2);
+      await runFF([...BASE, '-loglevel', 'error', ...hdr(hq), ...net(hq, j), ...PROBE, '-threads', '1', '-ss', String(t), ...recIn(j, hq), '-i', hq.url, '-an', '-sn', '-frames:v', '1', '-vf', cropVf(box), ...PNG_OUT, '-y', f], j, null, a === 0 ? 15000 : 45000, 1);
     if (hasFile(f) || j.cancelled) break;
   }
   return hasFile(f) ? rel : null;
@@ -791,7 +793,7 @@ ipcMain.handle('frame:hq', async (e, { id, items, deadline = 0 }) => {
   let done = 0;
   // the final verify/polish cut is almost entirely waiting on network + ffmpeg, not CPU, so it can run noticeably more of these
   // at once than a CPU-bound pass could — same per-frame check as before, just more of them in flight together.
-  await pool(Math.min(24, Math.max(8, CPU * 2)), items.length, async k => {
+  await pool(Math.min(32, Math.max(12, CPU * 3)), items.length, async k => {
     if (j.cancelled) return;
     if (deadline && Date.now() > deadline) { done++; send({ key: items[k].key, rel: null, skipped: true, done, total: items.length }); return; }     // time is up: the rest (lowest-ranked) are skipped
     let rel = null; try { rel = await hqGrab(j, id, items[k]); } catch { }
@@ -810,7 +812,7 @@ async function fullGrab(j, id, t) {
   if (hasFile(f)) return rel;
   for (const hq of bestList(j)) {
     for (let a = 0; a < 2 && !hasFile(f) && !j.cancelled; a++)
-      await runFF([...BASE, '-loglevel', 'error', ...hdr(hq), ...net(hq, j), ...PROBE, '-threads', '1', '-ss', String(t), ...recIn(j, hq), '-i', hq.url, '-an', '-sn', '-frames:v', '1', ...PNG_OUT, '-y', f], j, null, a === 0 ? 20000 : 60000, 2);
+      await runFF([...BASE, '-loglevel', 'error', ...hdr(hq), ...net(hq, j), ...PROBE, '-threads', '1', '-ss', String(t), ...recIn(j, hq), '-i', hq.url, '-an', '-sn', '-frames:v', '1', ...PNG_OUT, '-y', f], j, null, a === 0 ? 20000 : 60000, 1);
     if (hasFile(f) || j.cancelled) break;
   }
   return hasFile(f) ? rel : null;
