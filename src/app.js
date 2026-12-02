@@ -814,7 +814,8 @@ async function runScan(sc, url, rg, fail) {
   // The first sweep is coarse (the zoom passes go back over every sighting at fine steps), the refinement budgets follow the length,
   // and the final full-quality check stops starting new cuts once the time is up (best candidates are always cut first).
   const budgetS = live ? 240 : L.clamp(span * 0.25, 90, 480);
-  sc.deadline = Date.now() + budgetS * 1000;
+  sc.t0 = Date.now(); sc.deadline = sc.t0 + budgetS * 1000;
+  const marks = [['start', sc.t0]], mark = n => marks.push([n, Date.now()]);
   const P = { ...P0, zoomBudget: Math.round(L.clamp(span * 0.5, 250, P0.zoomBudget)), polishBudget: Math.round(L.clamp(span * 0.25, 150, P0.polishBudget)), poolMax: Math.round(L.clamp(span * 0.25, 120, 450)) };
   $('#st-title').textContent = info.title || 'Untitled';
   $('#st-sub').textContent = `${info.channel || ''} · ${live ? 'Live, capturing ' + fmtT(span) : (info.recording ? (info.partial ? 'Still live, newest part ' : 'Still live, recorded part ') : '') + fmtT(from) + ' → ' + fmtT(to)} · ${area === 'webcam' ? 'Webcam' : 'Full frame'} · Thorough${sc.quality ? ' · ' + sc.quality : ''}`;
@@ -852,7 +853,7 @@ async function runScan(sc, url, rg, fail) {
   // 3. sweep the whole video
   const step = live ? 2 : L.sweepStep(span, P);
   const maxH = area === 'webcam' ? P.camH : P.fullH, width = sc.cam ? 900 : P.fullW;
-  setStep(1); phase('Scanning the whole video', .06);
+  mark('setup'); setStep(1); phase('Scanning the whole video', .06);
   // VODs: jump straight to evenly spaced moments (downloads a few seconds at each, never the whole video).
   // Live: capture the next minute at the BEST quality (a live stream can't be re-read later).
   const n = Math.max(1, Math.ceil(span / step)), times = Array.from({ length: n }, (_, i) => from + Math.min(span - .5, (i + .5) * span / n));
@@ -867,7 +868,7 @@ async function runScan(sc, url, rg, fail) {
   if (coverage < .9) toast(`Only ${Math.round(coverage * 100)}% of the video could be read${r.err ? ' (' + cleanErr(r.err) + ')' : ''}. Results come from that part.`);
 
   // 4. who is in it? Skipped when it is clearly one person; otherwise you choose.
-  setStep(2); phase('Sorting faces into people', .5); await yieldNow();
+  mark('sweep'); setStep(2); phase('Sorting faces into people', .5); await yieldNow();
   const people = sc.people = L.cluster(sc.cands, { webcam: sc.webcam });
   if (!people.length || !sc.cands.some(c => c.gate)) return fail('No frame where they look at the camera with eyes open. Credits refunded.');
   let chosen = [people[0].pid];
@@ -879,7 +880,7 @@ async function runScan(sc, url, rg, fail) {
 
   // 5. look closer. Round 1 samples a window around EVERY sighting of the chosen people (best first, never re-reading time that was already read);
   // round 2 samples very densely around every good frame to land on the exact peak of the expression. Both read the best stream available.
-  setStep(3);
+  mark('people'); setStep(3);
   const zoomW = sc.cam ? 1000 : 1600;
   if (!live) {
     const zs = L.clamp(step / 8, .4, 1), covZ = [], covP = [];
@@ -903,7 +904,7 @@ async function runScan(sc, url, rg, fail) {
 
   // 6. final check. The finalists are re-cut from the best quality the site offers and judged again on the SHARP picture.
   // Only frames that pass (eyes open, looking at the camera, sharp, big enough) and are not duplicates are ever shown.
-  setStep(4);
+  mark('refine'); setStep(4);
   // 1.6x -> 1.35x: this is just the safety margin of extra candidates verified beyond `top`, in case some fail the full-quality
   // re-check (closed eye, blur, duplicate). `top` itself (900) is unchanged, so the number of frames you end up with doesn't drop —
   // this only trims the spare pool behind it, which is the single most expensive step in a scan (one real network cut per candidate).
@@ -915,7 +916,9 @@ async function runScan(sc, url, rg, fail) {
   if (!ok.some(f => !f.bad)) return fail(sc.cutFail > (pool.length + worst.length) / 2 ? 'Could not read the video in full quality. Credits refunded.' : `No frame passed the quality checks${whyNone(sc)}. Credits refunded.`);
   sc.finished = true; sc.stop?.(); sc.info = info;
   draw(ok);
+  mark('final');
   const nGood = ok.filter(f => !f.bad).length;
+  console.log('scan timing:', marks.slice(1).map((m, i) => `${m[0]} ${Math.round((m[1] - marks[i][1]) / 1000)}s`).join(' · '), '| frames analysed', sc.analyzed);
   phase(`${nGood} verified frames from ${sc.analyzed.toLocaleString()} checked${coverage < .9 ? ` · ${Math.round(coverage * 100)}% of the video read` : ''}`, 1); setStep(STEPS); setBusy(false);
   try { const j = await api('/scan/finish', { method: 'POST', body: { id: sc.id, ok: true, title: $('#st-title').textContent, frames: ok.length } }); setUser({ ...S.user, credits: j.credits }); } catch { }
   saveHistory(sc, ok, url);
